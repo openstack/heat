@@ -336,7 +336,7 @@ class RemoteStackTest(tests_common.HeatTestCase):
         rsrc.validate()
         return rsrc
 
-    @mock.patch('heat.engine.clients.os.barbican.BarbicanClientPlugin.'
+    @mock.patch('heat.engine.clients.os.barbican_sdk.BarbicanSDKPlugin.'
                 'get_secret_payload_by_ref')
     def test_create_with_credential_secret_id(self, m_gsbr):
         secret = (

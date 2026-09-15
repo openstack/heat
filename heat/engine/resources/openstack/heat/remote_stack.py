@@ -176,7 +176,7 @@ class RemoteStack(resource.Resource):
         return self._cacert
 
     def _get_from_secret(self, key):
-        client = super(RemoteStack, self).client_plugin('barbican')
+        client = super(RemoteStack, self).client_plugin('barbicansdk')
         return client.get_secret_payload_by_ref(secret_ref=key)
 
     def _context(self, cacert_path=None):
