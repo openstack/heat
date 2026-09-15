@@ -16,6 +16,7 @@ import base64
 from heat.common import exception
 from heat.common.i18n import _
 from heat.engine import attributes
+from heat.engine.clients.os import barbican_sdk
 from heat.engine import constraints
 from heat.engine import properties
 from heat.engine import resource
@@ -33,7 +34,7 @@ class Secret(resource.Resource):
 
     support_status = support.SupportStatus(version='2014.2')
 
-    default_client_name = 'barbican'
+    default_client_name = 'barbicansdk'
 
     entity = 'secrets'
 
@@ -133,9 +134,12 @@ class Secret(resource.Resource):
     }
 
     def handle_create(self):
-        info = dict(self.properties)
-        secret = self.client().secrets.create(**info)
-        secret_ref = secret.store()
+        # Omit unset properties; the SDK does not filter None values.
+        info = {k: v for k, v in dict(self.properties).items()
+                if v is not None}
+        # The SDK creates immediately and returns the persisted secret_ref.
+        secret = self.client().key_manager.create_secret(**info)
+        secret_ref = secret.secret_ref
         self.resource_id_set(secret_ref)
         return secret_ref
 
@@ -181,13 +185,30 @@ class Secret(resource.Resource):
     def _resolve_attribute(self, name):
         if self.resource_id is None:
             return
-        secret = self.client().secrets.get(self.resource_id)
+        # resource_id is the secret href; the typed proxy call needs the id.
+        secret = self.client().key_manager.get_secret(
+            barbican_sdk.ref_to_id(self.resource_id))
 
         if name == self.DECRYPTED_PAYLOAD:
             return secret.payload
 
         if name == self.STATUS:
             return secret.status
+
+    def _show_resource(self):
+        # The SDK has no legacy secrets proxy; use the typed key_manager call.
+        secret = self.client().key_manager.get_secret(
+            barbican_sdk.ref_to_id(self.resource_id))
+        return secret.to_dict(computed=False, original_names=True,
+                              headers=False)
+
+    def handle_delete(self):
+        # The SDK's default ignore_missing behavior makes deletion idempotent.
+        if self.resource_id is None:
+            return
+        self.client().key_manager.delete_secret(
+            barbican_sdk.ref_to_id(self.resource_id))
+        return self.resource_id
 
 
 def resource_mapping():
