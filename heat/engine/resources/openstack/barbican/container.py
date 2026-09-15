@@ -14,6 +14,7 @@
 from heat.common import exception
 from heat.common.i18n import _
 from heat.engine import attributes
+from heat.engine.clients.os import barbican_sdk
 from heat.engine import constraints
 from heat.engine import properties
 from heat.engine import resource
@@ -30,7 +31,7 @@ class GenericContainer(resource.Resource):
 
     support_status = support.SupportStatus(version='6.0.0')
 
-    default_client_name = 'barbican'
+    default_client_name = 'barbicansdk'
 
     entity = 'containers'
 
@@ -73,7 +74,7 @@ class GenericContainer(resource.Resource):
                         _('Reference to the secret.'),
                         required=True,
                         constraints=[constraints.CustomConstraint(
-                            'barbican.secret')],
+                            'barbicansdk.secret')],
                     ),
                 }
             ),
@@ -111,27 +112,26 @@ class GenericContainer(resource.Resource):
             raise exception.StackValidationFailed(message=msg)
 
     def create_container(self):
-        if self.properties[self.SECRETS]:
-            secrets = dict((secret['name'], secret['ref'])
-                           for secret in self.properties[self.SECRETS])
-        else:
-            secrets = {}
-        info = {'secret_refs': secrets}
+        secret_refs = [{'name': s['name'], 'secret_ref': s['ref']}
+                       for s in (self.properties[self.SECRETS] or [])]
+        info = {'type': 'generic', 'secret_refs': secret_refs}
         if self.properties[self.NAME] is not None:
             info.update({'name': self.properties[self.NAME]})
-        return self.client_plugin().create_generic_container(**info)
+        return self.client().key_manager.create_container(**info)
 
     def handle_create(self):
-        container_ref = self.create_container().store()
+        container_ref = self.create_container().container_ref
         self.resource_id_set(container_ref)
         return container_ref
 
     def check_create_complete(self, container_href):
-        container = self.client().containers.get(container_href)
+        container = self.client().key_manager.get_container(
+            barbican_sdk.ref_to_id(container_href))
 
         if container.status == 'ERROR':
-            reason = container.error_reason
-            code = container.error_status_code
+            # Preserve legacy error reporting if an ERROR status is returned.
+            reason = getattr(container, 'error_reason', None)
+            code = getattr(container, 'error_status_code', None)
             msg = (_("Container '%(name)s' creation failed: "
                      "%(code)s - %(reason)s")
                    % {'name': self.name, 'code': code, 'reason': reason})
@@ -143,8 +143,28 @@ class GenericContainer(resource.Resource):
     def _resolve_attribute(self, name):
         if self.resource_id is None:
             return
-        container = self.client().containers.get(self.resource_id)
+        container = self.client().key_manager.get_container(
+            barbican_sdk.ref_to_id(self.resource_id))
+        if name == self.SECRET_REFS:
+            # Convert SDK secret_refs to heat's historical {name: ref} map.
+            return {r['name']: r['secret_ref']
+                    for r in (container.secret_refs or [])}
         return getattr(container, name, None)
+
+    def _show_resource(self):
+        # SDK has no legacy containers proxy; use the typed key_manager call.
+        container = self.client().key_manager.get_container(
+            barbican_sdk.ref_to_id(self.resource_id))
+        return container.to_dict(computed=False, original_names=True,
+                                 headers=False)
+
+    def handle_delete(self):
+        # The SDK's default ignore_missing behavior makes deletion idempotent.
+        if self.resource_id is None:
+            return
+        self.client().key_manager.delete_container(
+            barbican_sdk.ref_to_id(self.resource_id))
+        return self.resource_id
 
 
 class CertificateContainer(GenericContainer):
@@ -170,29 +190,41 @@ class CertificateContainer(GenericContainer):
         CERTIFICATE_REF: properties.Schema(
             properties.Schema.STRING,
             _('Reference to certificate.'),
-            constraints=[constraints.CustomConstraint('barbican.secret')],
+            constraints=[constraints.CustomConstraint('barbicansdk.secret')],
         ),
         PRIVATE_KEY_REF: properties.Schema(
             properties.Schema.STRING,
             _('Reference to private key.'),
-            constraints=[constraints.CustomConstraint('barbican.secret')],
+            constraints=[constraints.CustomConstraint('barbicansdk.secret')],
         ),
         PRIVATE_KEY_PASSPHRASE_REF: properties.Schema(
             properties.Schema.STRING,
             _('Reference to private key passphrase.'),
-            constraints=[constraints.CustomConstraint('barbican.secret')],
+            constraints=[constraints.CustomConstraint('barbicansdk.secret')],
         ),
         INTERMEDIATES_REF: properties.Schema(
             properties.Schema.STRING,
             _('Reference to intermediates.'),
-            constraints=[constraints.CustomConstraint('barbican.secret')],
+            constraints=[constraints.CustomConstraint('barbicansdk.secret')],
         ),
     }
 
+    # Map heat ref properties to Barbican secret names.
+    _REF_TO_SECRET_NAME = {
+        CERTIFICATE_REF: 'certificate',
+        PRIVATE_KEY_REF: 'private_key',
+        PRIVATE_KEY_PASSPHRASE_REF: 'private_key_passphrase',
+        INTERMEDIATES_REF: 'intermediates',
+    }
+
     def create_container(self):
-        info = dict((k, v) for k, v in self.properties.items()
-                    if v is not None)
-        return self.client_plugin().create_certificate(**info)
+        secret_refs = [{'name': name, 'secret_ref': self.properties[prop]}
+                       for prop, name in self._REF_TO_SECRET_NAME.items()
+                       if self.properties[prop] is not None]
+        info = {'type': 'certificate', 'secret_refs': secret_refs}
+        if self.properties[self.NAME] is not None:
+            info['name'] = self.properties[self.NAME]
+        return self.client().key_manager.create_container(**info)
 
     def get_refs(self):
         return [v for k, v in self.properties.items()
@@ -222,24 +254,35 @@ class RSAContainer(GenericContainer):
         PRIVATE_KEY_REF: properties.Schema(
             properties.Schema.STRING,
             _('Reference to private key.'),
-            constraints=[constraints.CustomConstraint('barbican.secret')],
+            constraints=[constraints.CustomConstraint('barbicansdk.secret')],
         ),
         PRIVATE_KEY_PASSPHRASE_REF: properties.Schema(
             properties.Schema.STRING,
             _('Reference to private key passphrase.'),
-            constraints=[constraints.CustomConstraint('barbican.secret')],
+            constraints=[constraints.CustomConstraint('barbicansdk.secret')],
         ),
         PUBLIC_KEY_REF: properties.Schema(
             properties.Schema.STRING,
             _('Reference to public key.'),
-            constraints=[constraints.CustomConstraint('barbican.secret')],
+            constraints=[constraints.CustomConstraint('barbicansdk.secret')],
         ),
     }
 
+    # Map heat ref properties to Barbican secret names.
+    _REF_TO_SECRET_NAME = {
+        PUBLIC_KEY_REF: 'public_key',
+        PRIVATE_KEY_REF: 'private_key',
+        PRIVATE_KEY_PASSPHRASE_REF: 'private_key_passphrase',
+    }
+
     def create_container(self):
-        info = dict((k, v) for k, v in self.properties.items()
-                    if v is not None)
-        return self.client_plugin().create_rsa(**info)
+        secret_refs = [{'name': name, 'secret_ref': self.properties[prop]}
+                       for prop, name in self._REF_TO_SECRET_NAME.items()
+                       if self.properties[prop] is not None]
+        info = {'type': 'rsa', 'secret_refs': secret_refs}
+        if self.properties[self.NAME] is not None:
+            info['name'] = self.properties[self.NAME]
+        return self.client().key_manager.create_container(**info)
 
     def get_refs(self):
         return [v for k, v in self.properties.items()

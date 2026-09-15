@@ -15,6 +15,7 @@ from unittest import mock
 
 from heat.common import exception
 from heat.common import template_format
+from heat.engine.clients.os import barbican_sdk
 from heat.engine.resources.openstack.barbican import container
 from heat.engine import rsrc_defn
 from heat.engine import scheduler
@@ -74,11 +75,8 @@ def template_by_name(name='OS::Barbican::GenericContainer'):
 
 class FakeContainer(object):
 
-    def __init__(self, name):
-        self.name = name
-
-    def store(self):
-        return self.name
+    def __init__(self, container_ref):
+        self.container_ref = container_ref
 
 
 class TestContainer(common.HeatTestCase):
@@ -94,7 +92,9 @@ class TestContainer(common.HeatTestCase):
         self.client = mock_client.return_value
         mock_plugin = self.patcher_plugin.start()
         self.client_plugin = mock_plugin.return_value
-        self.stub_SecretConstraint_validate()
+        # Containers reference secrets via the 'barbicansdk.secret' constraint.
+        validate = self.patchobject(barbican_sdk.SecretConstraint, 'validate')
+        validate.return_value = True
 
     def tearDown(self):
         super(TestContainer, self).tearDown()
@@ -115,12 +115,8 @@ class TestContainer(common.HeatTestCase):
         res_class = container.resource_mapping()[tmpl_name]
         res = res_class(name, snippet, self.stack)
         res.check_create_complete = mock.Mock(return_value=True)
-        create_generic_container = self.client_plugin.create_generic_container
-        create_generic_container.return_value = FakeContainer('generic')
-        self.client_plugin.create_certificate.return_value = FakeContainer(
-            'certificate'
-        )
-        self.client_plugin.create_rsa.return_value = FakeContainer('rsa')
+        self.client.key_manager.create_container.return_value = FakeContainer(
+            name + '_ref')
         scheduler.TaskRunner(res.create)()
         return res
 
@@ -128,9 +124,11 @@ class TestContainer(common.HeatTestCase):
         res = self._create_resource('foo')
         expected_state = (res.CREATE, res.COMPLETE)
         self.assertEqual(expected_state, res.state)
-        args = self.client_plugin.create_generic_container.call_args[1]
+        args = self.client.key_manager.create_container.call_args[1]
         self.assertEqual('mynewcontainer', args['name'])
-        self.assertEqual({'secret1': 'ref1', 'secret2': 'ref2'},
+        self.assertEqual('generic', args['type'])
+        self.assertEqual([{'name': 'secret1', 'secret_ref': 'ref1'},
+                          {'name': 'secret2', 'secret_ref': 'ref2'}],
                          args['secret_refs'])
         self.assertEqual(sorted(['ref1', 'ref2']), sorted(res.get_refs()))
 
@@ -139,12 +137,15 @@ class TestContainer(common.HeatTestCase):
             'foo', tmpl_name='OS::Barbican::CertificateContainer')
         expected_state = (res.CREATE, res.COMPLETE)
         self.assertEqual(expected_state, res.state)
-        args = self.client_plugin.create_certificate.call_args[1]
+        args = self.client.key_manager.create_container.call_args[1]
         self.assertEqual('mynewcontainer', args['name'])
-        self.assertEqual('cref', args['certificate_ref'])
-        self.assertEqual('pkref', args['private_key_ref'])
-        self.assertEqual('pkpref', args['private_key_passphrase_ref'])
-        self.assertEqual('iref', args['intermediates_ref'])
+        self.assertEqual('certificate', args['type'])
+        expected = [{'name': 'certificate', 'secret_ref': 'cref'},
+                    {'name': 'private_key', 'secret_ref': 'pkref'},
+                    {'name': 'private_key_passphrase', 'secret_ref': 'pkpref'},
+                    {'name': 'intermediates', 'secret_ref': 'iref'}]
+        self.assertEqual(sorted(expected, key=lambda r: r['name']),
+                         sorted(args['secret_refs'], key=lambda r: r['name']))
         self.assertEqual(sorted(['pkref', 'pkpref', 'iref', 'cref']),
                          sorted(res.get_refs()))
 
@@ -153,11 +154,14 @@ class TestContainer(common.HeatTestCase):
             'foo', tmpl_name='OS::Barbican::RSAContainer')
         expected_state = (res.CREATE, res.COMPLETE)
         self.assertEqual(expected_state, res.state)
-        args = self.client_plugin.create_rsa.call_args[1]
+        args = self.client.key_manager.create_container.call_args[1]
         self.assertEqual('mynewcontainer', args['name'])
-        self.assertEqual('pkref', args['private_key_ref'])
-        self.assertEqual('pubref', args['public_key_ref'])
-        self.assertEqual('pkpref', args['private_key_passphrase_ref'])
+        self.assertEqual('rsa', args['type'])
+        expected = [{'name': 'public_key', 'secret_ref': 'pubref'},
+                    {'name': 'private_key', 'secret_ref': 'pkref'},
+                    {'name': 'private_key_passphrase', 'secret_ref': 'pkpref'}]
+        self.assertEqual(sorted(expected, key=lambda r: r['name']),
+                         sorted(args['secret_refs'], key=lambda r: r['name']))
         self.assertEqual(sorted(['pkref', 'pubref', 'pkpref']),
                          sorted(res.get_refs()))
 
@@ -177,13 +181,15 @@ class TestContainer(common.HeatTestCase):
         mock_container = mock.Mock()
         mock_container.status = 'test-status'
         mock_container.container_ref = 'test-container-ref'
-        mock_container.secret_refs = {'name': 'ref'}
+        # The SDK returns secret_refs as a list of dicts; FnGetAtt converts
+        # it back to the {name: ref} map the attribute has always exposed.
+        mock_container.secret_refs = [{'name': 'name1', 'secret_ref': 'ref'}]
         mock_container.consumers = [{'name': 'name1', 'ref': 'ref1'}]
         res = self._create_resource('foo')
-        self.client.containers.get.return_value = mock_container
+        self.client.key_manager.get_container.return_value = mock_container
         self.assertEqual('test-status', res.FnGetAtt('status'))
         self.assertEqual('test-container-ref', res.FnGetAtt('container_ref'))
-        self.assertEqual({'name': 'ref'}, res.FnGetAtt('secret_refs'))
+        self.assertEqual({'name1': 'ref'}, res.FnGetAtt('secret_refs'))
         self.assertEqual([{'name': 'name1', 'ref': 'ref1'}],
                          res.FnGetAtt('consumers'))
 
@@ -194,15 +200,41 @@ class TestContainer(common.HeatTestCase):
         res_template = resource_defns['container']
         res = container.GenericContainer('foo', res_template, stack)
         mock_active = mock.Mock(status='ACTIVE')
-        self.client.containers.get.return_value = mock_active
+        self.client.key_manager.get_container.return_value = mock_active
         self.assertTrue(res.check_create_complete('foo'))
         mock_not_active = mock.Mock(status='PENDING')
-        self.client.containers.get.return_value = mock_not_active
+        self.client.key_manager.get_container.return_value = mock_not_active
         self.assertFalse(res.check_create_complete('foo'))
         mock_not_active = mock.Mock(status='ERROR', error_reason='foo',
                                     error_status_code=500)
-        self.client.containers.get.return_value = mock_not_active
+        self.client.key_manager.get_container.return_value = mock_not_active
         exc = self.assertRaises(exception.ResourceInError,
                                 res.check_create_complete, 'foo')
         self.assertIn('foo', str(exc))
         self.assertIn('500', str(exc))
+
+    def test_handle_delete(self):
+        res = self._create_resource('foo')
+        res.resource_id = 'cid'
+        res.handle_delete()
+        self.client.key_manager.delete_container.assert_called_once_with(
+            'cid')
+
+    def test_attributes_reduce_href_to_id(self):
+        # resource_id is a full href; the typed get_container() must receive
+        # the bare UUID.
+        res = self._create_resource('foo')
+        res.resource_id = (
+            'http://192.0.2.1/key-manager/v1/containers/def-456')
+        self.client.key_manager.get_container.return_value = mock.Mock(
+            status='ACTIVE', secret_refs=[])
+        res.FnGetAtt('status')
+        self.client.key_manager.get_container.assert_called_with('def-456')
+
+    def test_handle_delete_reduces_href_to_id(self):
+        res = self._create_resource('foo')
+        res.resource_id = (
+            'http://192.0.2.1/key-manager/v1/containers/def-456')
+        res.handle_delete()
+        self.client.key_manager.delete_container.assert_called_once_with(
+            'def-456')
