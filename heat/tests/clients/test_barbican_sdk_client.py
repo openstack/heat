@@ -31,6 +31,40 @@ class BarbicanSDKPluginTest(common.HeatTestCase):
         self.plugin = c.client_plugin('barbicansdk')
         self.plugin.client = lambda: self.barbican_client
 
+    def test_public_client_name_uses_sdk_plugin(self):
+        self.assertIsInstance(self.plugin, barbican_sdk.BarbicanSDKPlugin)
+
+    def test_get_order_raw(self):
+        response = mock.Mock(
+            status_code=200, headers={}, content=b'', reason='OK', text='')
+        response.json.return_value = {'container_ref': 'container'}
+        self.barbican_client.key_manager.get.return_value = response
+
+        self.assertEqual(
+            {'container_ref': 'container'},
+            self.plugin.get_order_raw('order'))
+        self.barbican_client.key_manager.get.assert_called_once_with('order')
+
+    def test_get_order_raw_raises_before_json(self):
+        response = mock.Mock(status_code=404, headers={}, content=b'',
+                             reason='Not Found', text='Not Found')
+        response.json.side_effect = AssertionError(
+            'JSON must not be parsed after an HTTP error')
+        self.barbican_client.key_manager.get.return_value = response
+
+        self.assertRaises(exceptions.NotFoundException,
+                          self.plugin.get_order_raw, 'order')
+        response.json.assert_not_called()
+
+    def test_get_order_raw_propagates_forbidden(self):
+        response = mock.Mock(status_code=403, headers={}, content=b'',
+                             reason='Forbidden', text='Forbidden')
+        self.barbican_client.key_manager.get.return_value = response
+
+        self.assertRaises(exceptions.ForbiddenException,
+                          self.plugin.get_order_raw, 'order')
+        response.json.assert_not_called()
+
     def test_get_secret_by_ref(self):
         # The constraint path is a metadata-only raw adapter GET (no payload
         # decrypt); a 200 response means the secret exists.

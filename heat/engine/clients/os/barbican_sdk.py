@@ -55,6 +55,11 @@ class BarbicanSDKPlugin(sdk_plugin.OpenStackSDKPlugin):
         resp.raise_for_status()
         return resp
 
+    def get_order_raw(self, order_ref):
+        response = self.client().key_manager.get(order_ref)
+        exceptions.raise_from_response(response)
+        return response.json()
+
     def get_secret_payload_by_ref(self, secret_ref):
         # RemoteStack needs the decrypted payload, so this keeps the typed
         # get_secret() -> Secret.fetch() path that fetches it.
