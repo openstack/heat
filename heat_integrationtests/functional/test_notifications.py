@@ -13,7 +13,7 @@
 import kombu
 from oslo_config import cfg
 from oslo_messaging._drivers import common
-from oslo_messaging import transport
+from oslo_messaging import notify
 import requests
 
 from heat_integrationtests.common import test
@@ -129,7 +129,7 @@ outputs:
                             routing_key='notifications.info',
                             exclusive=True)
         self.conn = kombu.Connection(get_url(
-            transport.get_transport(cfg.CONF).conf))
+            notify.get_notification_transport(cfg.CONF).conf))
         self.ch = self.conn.channel()
         self.queue = queue(self.ch)
         self.queue.declare()
