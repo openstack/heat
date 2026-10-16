@@ -49,6 +49,14 @@ service_opts = [
     cfg.URIOpt('heat_waitcondition_server_url',
                schemes=['http', 'https'],
                help=_('URL of the Heat waitcondition server.')),
+    cfg.BoolOpt('enable_cfn_actions',
+                default=True,
+                help=_('Enable the deprecated CloudFormation-compatible '
+                       'API actions in heat-api-cfn (ListStacks, '
+                       'CreateStack, DescribeStacks and so on). When set '
+                       'to False, only the signal and waitcondition '
+                       'endpoints and the DescribeStackResource action '
+                       'remain available.')),
     cfg.StrOpt('instance_connection_is_secure',
                default="0",
                help=_('Instance connection to CFN/CW API via https.')),

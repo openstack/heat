@@ -14,9 +14,13 @@
 import routes
 import webob
 
+from oslo_log import log as logging
+
 from heat.api.cfn.v1 import signal
 from heat.api.cfn.v1 import stacks
 from heat.common import wsgi
+
+LOG = logging.getLogger(__name__)
 
 
 class API(wsgi.Router):
@@ -43,10 +47,26 @@ class API(wsgi.Router):
         self.conf = conf
         mapper = routes.Mapper()
 
-        stacks_resource = stacks.create_resource(conf)
+        # DescribeStackResource is used by instances to poll metadata
+        # (e.g. POLL_SERVER_CFN software config transport, heat-cfntools
+        # and OS::Heat::AccessPolicy), authenticated with the stack
+        # domain user keypair, so it stays available alongside the
+        # signal and waitcondition endpoints.
+        actions = set(self._actions)
+        if conf.enable_cfn_actions:
+            LOG.warning('The deprecated CloudFormation API actions are '
+                        'enabled. They will be removed in a future '
+                        'release; set enable_cfn_actions to False to '
+                        'disable them.')
+        else:
+            LOG.warning('The deprecated CloudFormation API actions are '
+                        'disabled and requests to them will return 404. '
+                        'Only the signal and waitcondition endpoints and '
+                        'the DescribeStackResource action remain '
+                        'available.')
+            actions &= {'describe_stack_resource'}
 
-        mapper.resource("stack", "stacks", controller=stacks_resource,
-                        collection={'detail': 'GET'})
+        stacks_resource = stacks.create_resource(conf)
 
         def conditions(action):
             api_action = self._actions[action]
@@ -58,11 +78,16 @@ class API(wsgi.Router):
 
             return {'function': action_match}
 
-        for action in self._actions:
+        if conf.enable_cfn_actions:
+            mapper.resource("stack", "stacks", controller=stacks_resource,
+                            collection={'detail': 'GET'})
+
+        for action in actions:
             mapper.connect("/", controller=stacks_resource, action=action,
                            conditions=conditions(action))
 
-        mapper.connect("/", controller=stacks_resource, action="index")
+        if conf.enable_cfn_actions:
+            mapper.connect("/", controller=stacks_resource, action="index")
 
         # Add controller which handles signals on resources like:
         # waitconditions and alarms.

@@ -1,0 +1,17 @@
+---
+deprecations:
+  - |
+    The CloudFormation-compatible (CFN) API actions in heat-api-cfn
+    (ListStacks, CreateStack, DescribeStacks, DeleteStack, UpdateStack
+    and other actions defined by the CFN API spec) are deprecated and
+    will be removed in a future release. Users should migrate to the
+    native OpenStack Heat API. A new ``enable_cfn_actions`` option has
+    been added (default ``True``) which can be set to ``False`` to
+    disable these deprecated actions. The signal and waitcondition
+    endpoints, which are used by existing stack
+    resources for signaling (e.g. WaitCondition, SoftwareDeployment
+    with CFN_SIGNAL transport), remain available and are not affected
+    by this option. The DescribeStackResource action also remains
+    available when this option is disabled, as it is used by instances
+    to poll metadata via the POLL_SERVER_CFN software config transport
+    and heat-cfntools.
