@@ -93,12 +93,12 @@ class BarbicanSDKPlugin(sdk_plugin.OpenStackSDKPlugin):
 
 
 class SecretConstraint(constraints.BaseCustomConstraint):
-    resource_client_name = 'barbicansdk'
+    resource_client_name = 'barbican'
     resource_getter_name = 'get_secret_by_ref'
     expected_exceptions = (exception.EntityNotFound,)
 
 
 class ContainerConstraint(constraints.BaseCustomConstraint):
-    resource_client_name = 'barbicansdk'
+    resource_client_name = 'barbican'
     resource_getter_name = 'get_container_by_ref'
     expected_exceptions = (exception.EntityNotFound,)

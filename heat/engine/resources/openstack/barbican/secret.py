@@ -34,7 +34,7 @@ class Secret(resource.Resource):
 
     support_status = support.SupportStatus(version='2014.2')
 
-    default_client_name = 'barbicansdk'
+    default_client_name = 'barbican'
 
     entity = 'secrets'
 

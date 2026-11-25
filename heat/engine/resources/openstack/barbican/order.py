@@ -32,7 +32,7 @@ class Order(resource.Resource):
 
     support_status = support.SupportStatus(version='2014.2')
 
-    default_client_name = 'barbicansdk'
+    default_client_name = 'barbican'
 
     entity = 'orders'
 
@@ -134,7 +134,7 @@ class Order(resource.Resource):
             _('The source of certificate request.'),
             support_status=support.SupportStatus(version='5.0.0'),
             constraints=[
-                constraints.CustomConstraint('barbicansdk.container')
+                constraints.CustomConstraint('barbican.container')
             ],
         ),
         CA_ID: properties.Schema(
