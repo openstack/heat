@@ -11,13 +11,10 @@
 #    under the License.
 
 from openstack import exceptions
-from oslo_log import log as logging
 
 from heat.common import exception
 from heat.engine.clients.os import openstacksdk as sdk_plugin
 from heat.engine import constraints
-
-LOG = logging.getLogger(__name__)
 
 
 def ref_to_id(ref):
@@ -71,8 +68,6 @@ class BarbicanSDKPlugin(sdk_plugin.OpenStackSDKPlugin):
                 raise exception.EntityNotFound(
                     entity="Secret",
                     name=secret_ref)
-            LOG.info('Failed to get Barbican secret from reference %s',
-                     secret_ref)
             raise
         # The SDK's custom Secret.fetch() does not raise on a 404; an unknown
         # secret comes back as an unpopulated resource (secret_ref is None).
