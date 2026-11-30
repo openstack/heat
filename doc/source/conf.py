@@ -30,6 +30,11 @@ import sys
 import tempfile
 
 from oslo_config import cfg
+from oslo_service import backend
+
+# autodoc imports modules needing an oslo_service backend, and the default
+# (eventlet) is not installed here.
+backend.init_backend(backend.BackendType.THREADING)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(BASE_DIR, "..", ".."))
