@@ -35,12 +35,28 @@ def make_key(*components):
     return _dump_list(components, KEY_SEPERATOR)
 
 
+def _values(entity_id, traversal_id, is_update, stack_id):
+    return {'entity_id': entity_id, 'traversal_id': traversal_id,
+            'is_update': is_update, 'atomic_key': 0,
+            'stack_id': stack_id, 'input_data': {}}
+
+
 def create(context, entity_id, traversal_id, is_update, stack_id):
     """Creates a sync point entry in DB."""
-    values = {'entity_id': entity_id, 'traversal_id': traversal_id,
-              'is_update': is_update, 'atomic_key': 0,
-              'stack_id': stack_id, 'input_data': {}}
-    return sync_point_object.SyncPoint.create(context, values)
+    return sync_point_object.SyncPoint.create(
+        context, _values(entity_id, traversal_id, is_update, stack_id))
+
+
+def create_many(context, sync_points):
+    """Creates multiple sync point entries in DB with a single insert.
+
+    sync_points is an iterable of (entity_id, traversal_id, is_update,
+    stack_id) tuples.
+    """
+    values_list = [_values(*sync_point) for sync_point in sync_points]
+    if not values_list:
+        return
+    return sync_point_object.SyncPoint.create_many(context, values_list)
 
 
 def get(context, entity_id, traversal_id, is_update):

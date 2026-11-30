@@ -89,6 +89,36 @@ class StackConvergenceCreateUpdateDeleteTest(common.HeatTestCase):
                     abandon=False))
         self.assertEqual(expected_calls, mock_cr.mock_calls)
 
+    @mock.patch('heat.db.api.sync_point_create')
+    @mock.patch('heat.db.api.sync_point_create_many', autospec=True)
+    def test_conv_string_five_instance_stack_create_bulk_sync_points(
+            self, mock_create_many, mock_create, mock_cr):
+        stack = tools.get_stack('test_stack', utils.dummy_context(),
+                                template=tools.string_template_five,
+                                convergence=True)
+        stack.store()
+        stack.converge_stack(template=stack.t, action=stack.CREATE)
+
+        # one insert for all nodes and the stack sync point
+        mock_create.assert_not_called()
+        mock_create_many.assert_called_once()
+        context, sync_points = mock_create_many.call_args[0]
+        self.assertEqual(stack.context, context)
+        self.assertEqual(6, len(sync_points))
+        self.assertEqual(
+            [node.rsrc_id for node in stack.convergence_dependencies] +
+            [stack.id],
+            [sp['entity_id'] for sp in sync_points])
+        self.assertTrue(all(
+            sp['traversal_id'] == stack.current_traversal and
+            sp['stack_id'] == stack.id and sp['atomic_key'] == 0 and
+            sp['input_data'] == {}
+            for sp in sync_points))
+        self.assertEqual(
+            [node.is_update for node in stack.convergence_dependencies] +
+            [True],
+            [sp['is_update'] for sp in sync_points])
+
     def test_conv_string_five_instance_stack_create(self, mock_cr):
         stack = tools.get_stack('test_stack', utils.dummy_context(),
                                 template=tools.string_template_five,

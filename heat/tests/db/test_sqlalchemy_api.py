@@ -3480,6 +3480,33 @@ class DBAPISyncPointTest(common.HeatTestCase):
         self.assertEqual(sync_point_stack.input_data,
                          ret_sync_point_stack.input_data)
 
+    def test_sync_point_create_many(self):
+        traversal_id = self.stack.current_traversal
+        values_list = [
+            {'entity_id': str(res.id), 'traversal_id': traversal_id,
+             'is_update': False, 'atomic_key': 0,
+             'stack_id': self.stack.id, 'input_data': {}}
+            for res in self.resources]
+        values_list.append(
+            {'entity_id': self.stack.id, 'traversal_id': traversal_id,
+             'is_update': True, 'atomic_key': 0,
+             'stack_id': self.stack.id, 'input_data': {}})
+
+        db_api.sync_point_create_many(self.ctx, values_list)
+
+        for values in values_list:
+            ret = db_api.sync_point_get(
+                self.ctx, values['entity_id'], traversal_id,
+                values['is_update'])
+            self.assertIsNotNone(ret)
+            self.assertEqual(values['entity_id'], ret.entity_id)
+            self.assertEqual(traversal_id, ret.traversal_id)
+            self.assertEqual(values['is_update'], ret.is_update)
+            self.assertEqual(0, ret.atomic_key)
+            self.assertEqual(self.stack.id, ret.stack_id)
+            self.assertEqual({}, ret.input_data)
+            self.assertIsNotNone(ret.created_at)
+
     def test_sync_point_update(self):
         sync_point = create_sync_point(
             self.ctx, entity_id=str(self.resources[0].id),
