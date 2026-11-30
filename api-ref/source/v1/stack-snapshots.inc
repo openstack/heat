@@ -52,6 +52,7 @@ Response Parameters
    - data: snapshot_data
    - id: snapshot_id
    - name: snapshot_name
+   - action: snapshot_action
    - status: snapshot_status
    - status_reason: snapshot_status_reason
 
@@ -101,6 +102,7 @@ Response Parameters
    - data: snapshot_data
    - id: snapshot_id
    - name: snapshot_name
+   - action: snapshot_action
    - status: snapshot_status
    - status_reason: snapshot_status_reason
 
@@ -151,6 +153,7 @@ Response Parameters
    - data: snapshot_data
    - id: snapshot_id
    - name: snapshot_name
+   - action: snapshot_action
    - status: snapshot_status
    - status_reason: snapshot_status_reason
 
