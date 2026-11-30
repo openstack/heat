@@ -152,9 +152,9 @@ class WorkerService(object):
         return True
 
     def _retrigger_replaced(self, is_update, rsrc, stack, check_resource):
-        graph = stack.convergence_dependencies.graph()
+        deps = stack.convergence_dependencies
         key = parser.ConvergenceNode(rsrc.id, is_update)
-        if key not in graph and rsrc.replaces is not None:
+        if key not in deps and rsrc.replaces is not None:
             # This resource replaces old one and is not needed in
             # current traversal. You need to mark the resource as
             # DELETED so that it gets cleaned up in purge_db.
@@ -339,7 +339,6 @@ class WorkerService(object):
             return
 
         deps = stack.convergence_dependencies
-        graph = deps.graph()
         graph_key = parser.ConvergenceNode(snapshot_id, False,
                                            parser.NODE_TYPE_SNAPSHOT)
 
@@ -349,12 +348,12 @@ class WorkerService(object):
             return
 
         # Propagate to dependent nodes (resources waiting on this snapshot)
-        if graph_key in graph:
+        if graph_key in deps:
             for req_node in deps.required_by(graph_key):
                 # Snapshot nodes don't have input data to pass
                 check_resource.propagate_check_resource(
                     cnxt, self._rpc_client, req_node.rsrc_id,
-                    current_traversal, set(graph[req_node]),
+                    current_traversal, set(deps.requires(req_node)),
                     graph_key, None, req_node.is_update,
                     stack.adopt_stack_data, converge=stack.converge,
                     node_type=req_node.node_type)

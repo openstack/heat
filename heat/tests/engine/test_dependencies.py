@@ -11,6 +11,8 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
+from unittest import mock
+
 from heat.common import exception
 from heat.engine import dependencies
 from heat.tests import common
@@ -238,3 +240,28 @@ class dependenciesTest(common.HeatTestCase):
         leaves = sorted(list(d.roots()))
 
         self.assertEqual(['last1', 'last2'], leaves)
+
+    def test_roots_does_not_copy_graph(self):
+        d = dependencies.Dependencies([('last1', 'mid'), ('last2', 'mid'),
+                                       ('mid', 'first1')])
+        with mock.patch.object(
+                dependencies.Graph, 'copy',
+                side_effect=AssertionError('graph copied')), \
+                mock.patch.object(
+                    dependencies.Graph, 'reverse_copy',
+                    side_effect=AssertionError('graph copied')):
+            self.assertEqual(['last1', 'last2'], sorted(d.roots()))
+            self.assertTrue(d.is_root('last1'))
+            self.assertFalse(d.is_root('mid'))
+            self.assertFalse(d.is_root('unknown'))
+
+    def test_contains(self):
+        d = dependencies.Dependencies([('last', 'mid')])
+        self.assertIn('mid', d)
+        self.assertNotIn('unknown', d)
+
+    def test_requires(self):
+        d = dependencies.Dependencies([('last', 'mid'), ('last', 'mid2')])
+        self.assertEqual({'mid', 'mid2'}, set(d.requires('last')))
+        self.assertRaises(KeyError, d.requires, 'unknown')
+        self.assertNotIn('unknown', d)

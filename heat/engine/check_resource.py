@@ -206,7 +206,7 @@ class CheckResource(object):
 
     def retrigger_check_resource(self, cnxt, resource_id, stack):
         current_traversal = stack.current_traversal
-        graph = stack.convergence_dependencies.graph()
+        deps = stack.convergence_dependencies
 
         # When re-trigger received for latest traversal, first check if update
         # key is available in graph. If yes, the latest traversal is waiting
@@ -214,10 +214,10 @@ class CheckResource(object):
         # regardless of which action (update or cleanup) from the previous
         # traversal was blocking it.
         update_key = parser.ConvergenceNode(resource_id, True)
-        key = parser.ConvergenceNode(resource_id, update_key in graph)
+        key = parser.ConvergenceNode(resource_id, update_key in deps)
 
         LOG.info('Re-trigger resource: %s', key)
-        predecessors = set(graph[key])
+        predecessors = set(deps.requires(key)) if key in deps else set()
 
         try:
             propagate_check_resource(cnxt, self._rpc_client, resource_id,
@@ -232,10 +232,9 @@ class CheckResource(object):
                                      current_traversal, is_update, rsrc,
                                      stack, is_skip=False, rsrc_failure=None):
         deps = stack.convergence_dependencies
-        graph = deps.graph()
         graph_key = parser.ConvergenceNode(resource_id, is_update)
 
-        if graph_key not in graph and rsrc.replaces is not None:
+        if graph_key not in deps and rsrc.replaces is not None:
             # If we are a replacement, impersonate the replaced resource for
             # the purposes of calculating whether subsequent resources are
             # ready, since everybody has to work from the same version of the
@@ -270,7 +269,7 @@ class CheckResource(object):
                     input_forward_data = input_data
                 propagate_check_resource(
                     cnxt, self._rpc_client, req_node.rsrc_id,
-                    current_traversal, set(graph[req_node]),
+                    current_traversal, set(deps.requires(req_node)),
                     graph_key, input_data, req_node.is_update,
                     stack.adopt_stack_data, is_skip=is_skip,
                     rsrc_failure=rsrc_failure, converge=stack.converge,
@@ -415,11 +414,12 @@ def load_resource_from_snapshot(cnxt, rsrc_name, snapshot_id,
 def check_snapshot_complete(cnxt, snapshot, sender_id, deps, is_update):
     """Mark the snapshot complete if the update is complete."""
 
-    roots = set(deps.roots())
     sender_key = parser.ConvergenceNode(sender_id, is_update)
 
-    if sender_key not in roots:
+    if not deps.is_root(sender_key):
         return
+
+    roots = set(deps.roots())
 
     def check_complete(snapshot_id, data, rsrc_failures, skip_propagate):
         if rsrc_failures:
@@ -452,11 +452,12 @@ def check_stack_complete(cnxt, stack, current_traversal, sender_id, deps,
     Complete is currently in the sense that all desired resources are in
     service, not that superfluous ones have been cleaned up.
     """
-    roots = set(deps.roots())
     sender_key = parser.ConvergenceNode(sender_id, is_update, node_type)
 
-    if sender_key not in roots:
+    if not deps.is_root(sender_key):
         return
+
+    roots = set(deps.roots())
 
     def check_complete(stack_id, data, rsrc_failures, skip_propagate):
         if stack.action == stack.CHECK:

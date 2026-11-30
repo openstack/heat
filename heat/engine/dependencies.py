@@ -187,6 +187,13 @@ class Dependencies(object):
 
         return self
 
+    def __contains__(self, key):
+        return key in self._graph
+
+    def is_root(self, key):
+        """Return True if the specified node is a root node."""
+        return key in self._graph and not self._graph[key].satisfy
+
     def required_by(self, last):
         """List the keys that require the specified node."""
         if last not in self._graph:
@@ -237,8 +244,7 @@ class Dependencies(object):
 
     def roots(self):
         """Return an iterator over all of the root nodes in the graph."""
-        return (requirer for requirer, required in self.graph(
-            reverse=True).items() if not required)
+        return (key for key, node in self._graph.items() if not node.satisfy)
 
     def translate(self, transform):
         """Translate all of the nodes using a transform function.

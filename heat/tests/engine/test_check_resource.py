@@ -546,6 +546,18 @@ class CheckWorkflowUpdateTest(common.HeatTestCase):
         actual_predecessors = call_args[4]
         self.assertCountEqual(expected_predecessors, actual_predecessors)
 
+    def test_retrigger_check_resource_does_not_copy_graph(
+            self, mock_cru, mock_crc, mock_pcr, mock_csc):
+        resC = self.stack['C']
+        with mock.patch.object(
+                dependencies.Graph, 'copy',
+                side_effect=AssertionError('graph copied')), \
+                mock.patch.object(
+                    dependencies.Graph, 'reverse_copy',
+                    side_effect=AssertionError('graph copied')):
+            self.cr.retrigger_check_resource(self.ctx, resC.id, self.stack)
+        mock_pcr.assert_called_once()
+
     def test_update_retrigger_check_resource_new_traversal_deletes_rsrc(
             self, mock_cru, mock_crc, mock_pcr, mock_csc):
         # mock dependencies to indicate a rsrc with id 2 is not present
