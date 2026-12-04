@@ -2107,6 +2107,19 @@ def sync_point_create(context, values):
     return sync_point_ref
 
 
+@retry_on_db_error
+@context_manager.writer
+def sync_point_create_many(context, values_list):
+    sync_points = []
+    for values in values_list:
+        values = dict(values)
+        values['entity_id'] = str(values['entity_id'])
+        sync_point_ref = models.SyncPoint()
+        sync_point_ref.update(values)
+        sync_points.append(sync_point_ref)
+    context.session.add_all(sync_points)
+
+
 @context_manager.reader
 def sync_point_get(context, entity_id, traversal_id, is_update):
     entity_id = str(entity_id)

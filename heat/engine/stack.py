@@ -1531,14 +1531,14 @@ class Stack(collections.abc.Mapping):
         LOG.debug('Starting traversal %s with dependencies: %s',
                   self.current_traversal, self.convergence_dependencies)
 
-        # create sync_points for all nodes (resources and snapshots) in DB
-        for node in self.convergence_dependencies:
-            sync_point.create(self.context, node.rsrc_id,
-                              self.current_traversal, node.is_update,
-                              self.id)
-        # create sync_point entry for stack
-        sync_point.create(
-            self.context, self.id, self.current_traversal, True, self.id)
+        # create sync_points for all nodes (resources and snapshots) and the
+        # stack in a single DB insert
+        sync_points = [
+            (node.rsrc_id, self.current_traversal, node.is_update, self.id)
+            for node in self.convergence_dependencies]
+        sync_points.append(
+            (self.id, self.current_traversal, True, self.id))
+        sync_point.create_many(self.context, sync_points)
 
         leaves = set(self.convergence_dependencies.leaves())
         if not leaves:

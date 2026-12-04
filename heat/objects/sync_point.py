@@ -67,6 +67,10 @@ class SyncPoint(
         return cls._from_db_object(context, cls(), sync_point_db)
 
     @classmethod
+    def create_many(cls, context, values_list):
+        db_api.sync_point_create_many(context, values_list)
+
+    @classmethod
     def update_input_data(cls,
                           context,
                           entity_id,
