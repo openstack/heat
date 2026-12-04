@@ -1267,6 +1267,12 @@ snapshot:
   in: body
   required: true
   type: object
+snapshot_action:
+  description: |
+    The current action on the snapshot.
+  in: body
+  required: true
+  type: string
 snapshot_data:
   description: |
     The snapshot data.
