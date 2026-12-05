@@ -1584,45 +1584,43 @@ class Stack(collections.abc.Mapping):
 
         self.converge_stack(rollback_tmpl, action=self.ROLLBACK)
 
-    def _get_best_existing_rsrc_db(self, rsrc_name):
-        if self.ext_rsrcs_db:
-            def suitability(ext_rsrc):
-                score = 0
+    def _get_best_existing_rsrcs(self):
+        def suitability(ext_rsrc):
+            score = 0
 
-                if ext_rsrc.status == status.ResourceStatus.FAILED:
-                    score -= 30
-                if ext_rsrc.action == status.ResourceStatus.DELETE:
-                    score -= 50
-                if ext_rsrc.replaced_by:
-                    score -= 1
-                if ext_rsrc.current_template_id == self.prev_raw_template_id:
-                    # Current resource
-                    score += 5
-                if ext_rsrc.current_template_id == self.t.id:
-                    # Rolling back to previous resource
-                    score += 10
+            if ext_rsrc.status == status.ResourceStatus.FAILED:
+                score -= 30
+            if ext_rsrc.action == status.ResourceStatus.DELETE:
+                score -= 50
+            if ext_rsrc.replaced_by:
+                score -= 1
+            if ext_rsrc.current_template_id == self.prev_raw_template_id:
+                # Current resource
+                score += 5
+            if ext_rsrc.current_template_id == self.t.id:
+                # Rolling back to previous resource
+                score += 10
 
-                last_changed_at = ext_rsrc.updated_at
-                if last_changed_at is None:
-                    last_changed_at = ext_rsrc.created_at
-                return score, last_changed_at
+            last_changed_at = ext_rsrc.updated_at
+            if last_changed_at is None:
+                last_changed_at = ext_rsrc.created_at
+            return score, last_changed_at
 
-            candidates = sorted((r for r in self.ext_rsrcs_db.values()
-                                 if r.name == rsrc_name),
-                                key=suitability,
-                                reverse=True)
-            if candidates:
-                return candidates[0]
+        candidates_by_name = {}
+        for ext_rsrc in (self.ext_rsrcs_db or {}).values():
+            candidates_by_name.setdefault(ext_rsrc.name, []).append(ext_rsrc)
 
-        return None
+        return {name: max(candidates, key=suitability)
+                for name, candidates in candidates_by_name.items()}
 
     def _update_or_store_resources(self):
         self.ext_rsrcs_db = self.db_active_resources_get()
 
         rsrcs = {}
+        best_existing_rsrcs = self._get_best_existing_rsrcs()
 
         for rsrc in reversed(self.dependencies):
-            existing_rsrc_db = self._get_best_existing_rsrc_db(rsrc.name)
+            existing_rsrc_db = best_existing_rsrcs.get(rsrc.name)
             if existing_rsrc_db is None:
                 rsrc.current_template_id = self.t.id
                 rsrc.store()

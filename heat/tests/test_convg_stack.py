@@ -506,24 +506,24 @@ class StackConvergenceCreateUpdateDeleteTest(common.HeatTestCase):
                         a_res_0.id: a_res_0,
                         a_res_1.id: a_res_1}
         stack.ext_rsrcs_db = existing_res
-        best_res = stack._get_best_existing_rsrc_db('A')
+        best_res = stack._get_best_existing_rsrcs()['A']
         # should return resource with template id 3 which is current template
         self.assertEqual(a_res_3.id, best_res.id)
 
         # no resource with current template id as 3
         del existing_res[3]
-        best_res = stack._get_best_existing_rsrc_db('A')
+        best_res = stack._get_best_existing_rsrcs()['A']
         # should return resource with template id 2 which is prev template
         self.assertEqual(a_res_2.id, best_res.id)
 
         # no resource with current template id as 3 or 2
         del existing_res[2]
-        best_res = stack._get_best_existing_rsrc_db('A')
+        best_res = stack._get_best_existing_rsrcs()['A']
         # should return resource with template id 1 which is the newest
         self.assertEqual(a_res_1.id, best_res.id)
 
         del existing_res[1]
-        best_res = stack._get_best_existing_rsrc_db('A')
+        best_res = stack._get_best_existing_rsrcs()['A']
         # should return resource with template id 0 existing in the db
         self.assertEqual(a_res_0.id, best_res.id)
 
