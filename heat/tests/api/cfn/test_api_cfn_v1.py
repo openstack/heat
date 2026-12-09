@@ -18,6 +18,7 @@ from unittest import mock
 from oslo_config import fixture as config_fixture
 
 from heat.api.aws import exception
+import heat.api.cfn.v1 as cfn_api
 import heat.api.cfn.v1.stacks as stacks
 from heat.common import exception as heat_exception
 from heat.common import identifier
@@ -1668,3 +1669,51 @@ class CfnStackControllerEnforceTest(common.HeatTestCase):
         response = self.controller._enforce(dummy_req,
                                             'DescribeStackResource')
         self.assertIsNone(response)
+
+
+class CfnRouterTest(common.HeatTestCase):
+    """Tests routing of the CFN v1 API with enable_cfn_actions."""
+
+    def _get_routes(self, enable_cfn_actions):
+        self.fixture = self.useFixture(config_fixture.Config())
+        self.fixture.conf(args=['--config-dir', policy_path])
+        self.fixture.conf.set_default('enable_cfn_actions',
+                                      enable_cfn_actions)
+        mock.patch('heat.api.cfn.v1.stacks.create_resource').start()
+        mock.patch('heat.api.cfn.v1.signal.create_resource').start()
+        self.addCleanup(mock.patch.stopall)
+
+        api = cfn_api.API(self.fixture.conf)
+        env = {'REQUEST_METHOD': 'POST', 'wsgi.input': ''}
+
+        def action_env(action):
+            return dict(env, QUERY_STRING='Action=%s' % action)
+
+        def routed(action):
+            match = api.map.match('/', environ=action_env(action))
+            return match.get('action') if match else None
+
+        return api, routed
+
+    def test_routes_with_actions_enabled(self):
+        api, routed = self._get_routes(True)
+        self.assertEqual('list', routed('ListStacks'))
+        self.assertEqual('describe_stack_resource',
+                         routed('DescribeStackResource'))
+
+    def test_routes_with_actions_disabled(self):
+        api, routed = self._get_routes(False)
+        self.assertIsNone(routed('ListStacks'))
+        self.assertIsNone(routed('CreateStack'))
+        self.assertIsNone(routed('DescribeStacks'))
+        self.assertIsNone(routed('DeleteStack'))
+        self.assertIsNone(routed('UpdateStack'))
+        self.assertEqual('describe_stack_resource',
+                         routed('DescribeStackResource'))
+
+        env = {'REQUEST_METHOD': 'POST', 'wsgi.input': ''}
+        match = api.map.match('/signal/arn:foo', environ=env)
+        self.assertEqual('signal', match.get('action'))
+        env_put = {'REQUEST_METHOD': 'PUT', 'wsgi.input': ''}
+        match = api.map.match('/waitcondition/arn:foo', environ=env_put)
+        self.assertEqual('update_waitcondition', match.get('action'))
