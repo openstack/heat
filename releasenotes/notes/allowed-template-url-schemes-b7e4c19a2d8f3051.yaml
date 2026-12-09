@@ -1,0 +1,10 @@
+---
+features:
+  - |
+    Added the ``[DEFAULT] allowed_template_url_schemes`` configuration
+    option to restrict which URL schemes Heat permits when fetching
+    templates and nested template resources. It defaults to
+    ``['http', 'https', 'file']`` for backwards compatibility and can be
+    set to an empty list to disable all URL fetching (including remote
+    HTTP(S) templates and local ``file://`` templates from
+    ``environment.d``), or to a subset such as ``['https']``.

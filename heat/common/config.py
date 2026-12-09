@@ -100,6 +100,19 @@ service_opts = [
                  default=60,
                  min=0,
                  help=_('Timeout in seconds for template download.')),
+    cfg.ListOpt('allowed_template_url_schemes',
+                default=['http', 'https', 'file'],
+                item_type=cfg.types.String(
+                    choices=['http', 'https', 'file'],
+                    ignore_case=True),
+                help=_('List of URL schemes permitted when fetching templates '
+                       'and nested template resources. Setting this to an '
+                       'empty list disables all URL fetching, including '
+                       'remote HTTP(S) templates and local file:// templates '
+                       'configured in environment.d. User-supplied templates '
+                       'are always restricted to remote schemes (http, '
+                       'https); the file scheme is only honored for '
+                       'operator-configured global environment templates.')),
     cfg.IntOpt('num_engine_workers',
                min=1,
                help=_('Number of heat-engine processes to fork and run. '

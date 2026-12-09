@@ -114,3 +114,63 @@ class UrlFetchTest(common.HeatTestCase):
                                       urlfetch.get, url)
         self.assertIn("Template exceeds", str(exception))
         mock_get.assert_called_once_with(url, stream=True, timeout=60)
+
+    def test_allowed_template_url_schemes_empty_disables_all(self):
+        cfg.CONF.set_override('allowed_template_url_schemes', [])
+        mock_get = self.patchobject(requests, 'get')
+        mock_open = self.patchobject(urllib.request, 'urlopen')
+
+        for url, schemes in [
+            ('http://example.com/template', ('http', 'https')),
+            ('https://example.com/template', ('http', 'https')),
+            ('file:///etc/heat/templates/test.yaml',
+             ('http', 'https', 'file')),
+        ]:
+            self.assertRaises(
+                urlfetch.URLFetchError,
+                urlfetch.get, url, allowed_schemes=schemes)
+
+        mock_get.assert_not_called()
+        mock_open.assert_not_called()
+
+    def test_allowed_template_url_schemes_https_only(self):
+        cfg.CONF.set_override('allowed_template_url_schemes', ['https'])
+        mock_get = self.patchobject(requests, 'get')
+        mock_get.return_value = Response(b'{ "foo": "bar" }')
+
+        self.assertRaises(urlfetch.URLFetchError,
+                          urlfetch.get, 'http://example.com/template')
+        self.assertRaises(urlfetch.URLFetchError,
+                          urlfetch.get, 'file:///etc/profile',
+                          allowed_schemes=('http', 'https', 'file'))
+        mock_get.assert_not_called()
+
+        self.assertEqual(b'{ "foo": "bar" }',
+                         urlfetch.get('https://example.com/template'))
+        mock_get.assert_called_once_with(
+            'https://example.com/template', stream=True, timeout=60)
+
+    def test_allowed_template_url_schemes_file_only_still_blocks_user(self):
+        cfg.CONF.set_override('allowed_template_url_schemes', ['file'])
+        mock_open = self.patchobject(urllib.request, 'urlopen')
+        mock_open.return_value = io.StringIO('{ "foo": "bar" }')
+
+        self.assertRaises(urlfetch.URLFetchError,
+                          urlfetch.get, 'http://example.com/template')
+        self.assertRaises(urlfetch.URLFetchError,
+                          urlfetch.get, 'file:///etc/profile')
+        mock_open.assert_not_called()
+
+        self.assertEqual(
+            '{ "foo": "bar" }',
+            urlfetch.get('file:///etc/profile',
+                         allowed_schemes=('http', 'https', 'file')))
+        mock_open.assert_called_once_with('file:///etc/profile')
+
+    def test_allowed_template_url_schemes_case_insensitive(self):
+        cfg.CONF.set_override('allowed_template_url_schemes', ['HTTPS'])
+        mock_get = self.patchobject(requests, 'get')
+        mock_get.return_value = Response(b'{ "foo": "bar" }')
+
+        self.assertEqual(b'{ "foo": "bar" }',
+                         urlfetch.get('https://example.com/template'))

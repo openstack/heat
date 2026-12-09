@@ -26,6 +26,7 @@ from requests import exceptions
 from heat.common import exception
 from heat.common.i18n import _
 
+cfg.CONF.import_opt('allowed_template_url_schemes', 'heat.common.config')
 cfg.CONF.import_opt('max_template_size', 'heat.common.config')
 
 LOG = logging.getLogger(__name__)
@@ -38,14 +39,19 @@ class URLFetchError(exception.Error, IOError):
 def get(url, allowed_schemes=('http', 'https')):
     """Get the data at the specified URL.
 
-    The URL must use the http: or https: schemes.
-    The file: scheme is also supported if you override
-    the allowed_schemes argument.
+    The URL must use a scheme permitted by both the caller's
+    allowed_schemes argument and the allowed_template_url_schemes
+    configuration option. The file: scheme is only supported when
+    explicitly included in both.
     Raise an IOError if getting the data fails.
     """
     components = urllib.parse.urlparse(url)
+    configured_schemes = {
+        s.lower() for s in cfg.CONF.allowed_template_url_schemes
+    }
+    effective_schemes = set(allowed_schemes) & configured_schemes
 
-    if components.scheme not in allowed_schemes:
+    if components.scheme not in effective_schemes:
         raise URLFetchError(_('Invalid URL scheme %s') % components.scheme)
 
     LOG.info('Fetching data from %s', url)
