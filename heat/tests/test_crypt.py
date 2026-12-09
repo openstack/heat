@@ -11,7 +11,11 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
+import base64
+
+from cryptography import fernet
 from oslo_config import cfg
+from oslo_utils import encodeutils
 
 from heat.common import config
 from heat.common import crypt
@@ -21,11 +25,42 @@ from heat.tests import common
 
 class CryptTest(common.HeatTestCase):
 
-    def test_fernet_key(self):
-        key = 'x' * 16
-        method, result = crypt.encrypt('foo', key)
+    def _v1_token(self, key):
+        fernet_key = crypt.get_valid_encryption_key(key, fix_length=True)
+        encoded_key = base64.b64encode(fernet_key.encode('utf-8'))
+        return encodeutils.safe_decode(
+            fernet.Fernet(encoded_key).encrypt(b'foo'))
+
+    def test_decrypt_fernet_data_with_old_key(self):
+        cfg.CONF.set_override('auth_encryption_key', 'n' * 32)
+        cfg.CONF.set_override('auth_encryption_old_keys', ['o' * 32])
+        self.assertEqual(
+            'foo',
+            crypt.decrypt('cryptography_decrypt_v1',
+                          self._v1_token('o' * 32)))
+
+    def test_decrypt_fernet_data_legacy_key_length(self):
+        cfg.CONF.set_override('auth_encryption_key', 'n' * 32)
+        cfg.CONF.set_override('auth_encryption_old_keys', ['o' * 16])
+        self.assertEqual(
+            'foo',
+            crypt.decrypt('cryptography_decrypt_v1',
+                          self._v1_token('o' * 16)))
+
+    def test_encrypt_uses_fernet_by_default(self):
+        method, result = crypt.encrypt('foo')
         self.assertEqual('cryptography_decrypt_v1', method)
-        self.assertIsNotNone(result)
+        self.assertEqual('foo', crypt.decrypt(method, result))
+
+    def test_encrypt_uses_aes_256_gcm(self):
+        cfg.CONF.set_override('auth_encryption_method', 'aes-256-gcm')
+        method, result = crypt.encrypt('foo')
+        self.assertEqual('cryptography_decrypt_v2', method)
+        self.assertEqual('foo', crypt.decrypt(method, result))
+
+    def test_decrypt_unknown_method(self):
+        self.assertRaises(exception.InvalidEncryptionKey,
+                          crypt.decrypt, 'cryptography_decrypt_v99', 'abc')
 
     def test_decrypt_with_old_key(self):
         old_key = 'o' * 32

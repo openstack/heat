@@ -1,0 +1,14 @@
+---
+features:
+  - |
+    New data can be encrypted with AES-256-GCM instead of Fernet
+    (AES-128-CBC), using the SHA-256 digest of ``auth_encryption_key`` as the
+    key. Set ``auth_encryption_method`` to ``aes-256-gcm`` to enable it; the
+    default remains ``fernet`` and will change in a future release. Existing
+    data stays readable.
+upgrade:
+  - |
+    Rolling upgrades need no extra step, since new data keeps using Fernet
+    until ``auth_encryption_method`` is changed. Enable AES-256-GCM only after
+    all heat services run this release, and optionally run ``heat-manage
+    rotate_auth_encryption_key`` afterwards to re-encrypt existing data.

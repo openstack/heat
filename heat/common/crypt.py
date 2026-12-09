@@ -12,10 +12,14 @@
 #    under the License.
 
 import base64
+import hashlib
+import os
 import sys
 
+from cryptography.exceptions import InvalidTag
 from cryptography import fernet
 from cryptography.hazmat import backends
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.ciphers import algorithms
 from cryptography.hazmat.primitives.ciphers import Cipher
 from cryptography.hazmat.primitives.ciphers import modes
@@ -39,10 +43,22 @@ auth_opts = [
                     help=_('Old keys that can still be used to decrypt '
                            'authentication info in the database. New data is '
                            'always encrypted with auth_encryption_key. Length '
-                           'of each key must be 32 characters.'))
+                           'of each key must be 32 characters.')),
+    cfg.StrOpt('auth_encryption_method',
+               default='fernet',
+               choices=[('fernet', 'Fernet (AES-128-CBC)'),
+                        ('aes-256-gcm', 'AES-256-GCM')],
+               help=_('Encryption method used for new data in the database. '
+                      'Defaults to "fernet", the method used by previous '
+                      'releases, and will default to "aes-256-gcm" in a '
+                      'future release. Existing data remains readable '
+                      'either way.'))
 ]
 
 cfg.CONF.register_opts(auth_opts)
+
+AES_256_GCM = 'aes-256-gcm'
+GCM_NONCE_SIZE = 12
 
 
 class SymmetricCrypto(object):
@@ -94,9 +110,26 @@ class SymmetricCrypto(object):
         return plain[:-1]
 
 
+def _gcm_key(encryption_key=None):
+    """Return the SHA-256 digest of the configured key as the AES key."""
+    encryption_key = get_valid_encryption_key(encryption_key)
+    return hashlib.sha256(encryption_key.encode('utf-8')).digest()
+
+
+def _encrypt_gcm(value, encryption_key=None):
+    """Return the v2 method name and a base64 nonce + ciphertext payload."""
+    nonce = os.urandom(GCM_NONCE_SIZE)
+    ciphertext = AESGCM(_gcm_key(encryption_key)).encrypt(
+        nonce, encodeutils.safe_encode(value), None)
+    payload = base64.b64encode(nonce + ciphertext)
+    return 'cryptography_decrypt_v2', encodeutils.safe_decode(payload)
+
+
 def encrypt(value, encryption_key=None):
     if value is None:
         return None, None
+    if cfg.CONF.auth_encryption_method == AES_256_GCM:
+        return _encrypt_gcm(value, encryption_key)
     encryption_key = get_valid_encryption_key(encryption_key, fix_length=True)
     encoded_key = base64.b64encode(encryption_key.encode('utf-8'))
     sym = fernet.Fernet(encoded_key)
@@ -107,7 +140,10 @@ def encrypt(value, encryption_key=None):
 def decrypt(method, data, encryption_key=None):
     if method is None or data is None:
         return None
-    decryptor = getattr(sys.modules[__name__], method)
+    try:
+        decryptor = getattr(sys.modules[__name__], method)
+    except AttributeError as exc:
+        raise exception.InvalidEncryptionKey() from exc
     first_exc = None
     for key in get_valid_encryption_keys(encryption_key):
         try:
@@ -159,6 +195,17 @@ def cryptography_decrypt_v1(value, encryption_key=None):
     try:
         return sym.decrypt(encodeutils.safe_encode(value))
     except fernet.InvalidToken:
+        raise exception.InvalidEncryptionKey()
+
+
+def cryptography_decrypt_v2(value, encryption_key=None):
+    try:
+        payload = base64.b64decode(value)
+        nonce = payload[:GCM_NONCE_SIZE]
+        ciphertext = payload[GCM_NONCE_SIZE:]
+        return AESGCM(_gcm_key(encryption_key)).decrypt(
+            nonce, ciphertext, None)
+    except (InvalidTag, ValueError):
         raise exception.InvalidEncryptionKey()
 
 
