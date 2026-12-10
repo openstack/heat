@@ -45,7 +45,6 @@ cfg.CONF.register_opts(opts, group='ec2authtoken')
 ks_loading.register_auth_conf_options(cfg.CONF, 'ec2authtoken')
 ks_loading.register_session_conf_options(cfg.CONF, 'ec2authtoken')
 ks_loading.register_adapter_conf_options(cfg.CONF, 'ec2authtoken')
-cfg.CONF.set_default('service_type', 'identity', group='ec2authtoken')
 
 
 class EC2Token(wsgi.Middleware):
@@ -63,6 +62,9 @@ class EC2Token(wsgi.Middleware):
         cfg.CONF.set_default('service_type', 'identity', group=cfg_group)
 
     def _create_ks_adapter(self, cfg_group):
+        # CONF.reset() on WSGI reload clears defaults set with set_default(),
+        # so set this after any reset.
+        cfg.CONF.set_default('service_type', 'identity', group=cfg_group)
         auth = ks_loading.load_auth_from_conf_options(
             cfg.CONF, cfg_group)
         session = ks_loading.load_session_from_conf_options(
