@@ -41,7 +41,7 @@ class OpenStackSDKPlugin(os_client.ExtensionMixin,
             # it to something more meaningful later.
             name='local',
             session=self.context.keystone_session,
-            config=self._get_service_interfaces(),
+            **self._get_service_interfaces(),
             region_name=self._get_region_name(),
             app_name='heat',
             app_version=heat.version.version_info.version_string(),
@@ -57,13 +57,14 @@ class OpenStackSDKPlugin(os_client.ExtensionMixin,
         for name, _ in config.list_opts():
             if not name or not name.startswith('clients_'):
                 continue
-            project_name = name.split("_", 1)[0]
+            project_name = name.split("_", 1)[1]
             service_data = types.get_service_data_for_project(project_name)
             if not service_data:
                 continue
             service_type = service_data['service_type']
-            interfaces[service_type + '_interface'] = self._get_client_option(
-                service_type, 'endpoint_type')
+            key = service_type.replace('-', '_') + '_interface'
+            interfaces[key] = self._get_client_option(
+                project_name, 'endpoint_type')
         return interfaces
 
     def is_not_found(self, ex):

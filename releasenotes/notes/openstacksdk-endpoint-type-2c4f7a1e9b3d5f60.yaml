@@ -1,0 +1,9 @@
+---
+fixes:
+  - |
+    The ``OpenStackSDKPlugin`` now honours the ``endpoint_type`` option from
+    the ``[clients]`` and ``[clients_<name>]`` sections. Previously the
+    configured interfaces were never passed to openstacksdk, so the public
+    interface was always used, for example when detecting Neutron extensions
+    during ``list_resource_types``. In deployments where the public endpoint
+    is not reachable from heat-engine this caused RPC timeouts.
