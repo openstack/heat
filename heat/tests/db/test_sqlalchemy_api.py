@@ -11,6 +11,7 @@
 #    License for the specific language governing permissions and limitations
 #    under the License.
 
+import base64
 import copy
 import datetime
 import fixtures
@@ -20,14 +21,17 @@ import time
 from unittest import mock
 import uuid
 
+from cryptography import fernet
 from oslo_config import cfg
 from oslo_db import exception as db_exception
+from oslo_utils import encodeutils
 from oslo_utils import timeutils
 from sqlalchemy import orm
 from sqlalchemy.orm import exc
 from sqlalchemy.orm import session
 
 from heat.common import context
+from heat.common import crypt
 from heat.common import exception
 from heat.common import short_id
 from heat.common import template_format
@@ -4035,6 +4039,35 @@ class DBAPICryptParamsPropsTest(common.HeatTestCase):
             'atrustor123',
             db_api.user_creds_get(
                 self.ctx, trust_creds['id'])['trustor_user_id'])
+
+    def test_rotate_auth_encryption_key_from_fernet(self):
+        # A database upgraded from an earlier release still holds Fernet rows,
+        # so opting into AES-256-GCM has to convert them.
+        old_key = 'o' * 32
+        fernet_key = crypt.get_valid_encryption_key(old_key, fix_length=True)
+        token = encodeutils.safe_decode(fernet.Fernet(
+            base64.b64encode(fernet_key.encode('utf-8'))
+        ).encrypt(b'secretpassword'))
+        creds = create_user_creds(self.ctx, password='unused')
+
+        with db_api.context_manager.writer.using(self.ctx):
+            row = self.ctx.session.query(models.UserCreds).filter_by(
+                id=creds['id']).one()
+            row.update({'password': token,
+                        'decrypt_method': 'cryptography_decrypt_v1'})
+
+        cfg.CONF.set_override('auth_encryption_old_keys', [old_key])
+        cfg.CONF.set_override('auth_encryption_method', 'aes-256-gcm')
+        self.assertEqual([], db_api.rotate_auth_encryption_key(self.ctx))
+
+        cfg.CONF.set_override('auth_encryption_old_keys', [])
+        with db_api.context_manager.reader.using(self.ctx):
+            row = self.ctx.session.query(models.UserCreds).filter_by(
+                id=creds['id']).one()
+            self.assertEqual('cryptography_decrypt_v2', row.decrypt_method)
+        self.assertEqual(
+            'secretpassword',
+            db_api.user_creds_get(self.ctx, creds['id'])['password'])
 
     def test_rotate_auth_encryption_key_invalid_key(self):
         old_key = cfg.CONF.auth_encryption_key
