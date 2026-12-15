@@ -567,7 +567,8 @@ class CinderVolume(vb.BaseVolume, sh.SchedulerHintsMixin):
                 return False
             if not prg_restore.complete:
                 prg_restore.complete = self._check_backup_restore_complete()
-                return prg_restore.complete and not prg_resize
+                if not prg_restore.complete:
+                    return False
         # resize volume
         if prg_resize:
             # Make sure volume status ready for resize.

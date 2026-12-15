@@ -518,6 +518,37 @@ class CinderVolumeTest(vt_base.VolumeTestCase):
             'vol-123', description=None, name=vol_name)
         self.assertEqual(3, self.cinder_fc.volumes.get.call_count)
 
+    def test_backup_restore_update_reattaches_volume(self):
+        stack_name = 'restore_attached'
+        self.stub_VolumeBackupConstraint_validate()
+        self._mock_create_volume(vt_base.FakeVolume('creating'), stack_name)
+        stack = utils.parse_stack(self.t, stack_name=stack_name)
+        rsrc = self.create_volume(self.t, stack, 'volume')
+
+        attached = vt_base.FakeVolume('in-use', attachments=[{
+            'id': 'vol-123', 'server_id': 'server-123',
+            'device': '/dev/vdb'}])
+        available = vt_base.FakeVolume('available', attachments=[])
+        self.cinder_fc.volumes.get.side_effect = [
+            attached, available, available, attached]
+        self.fc.volumes.get_server_volume.side_effect = [
+            fakes_nova.fake_exception()]
+        self.fc.volumes.create_server_volume.return_value = attached
+
+        props = copy.deepcopy(rsrc.properties.data)
+        props['backup_id'] = 'backup-123'
+        after = rsrc_defn.ResourceDefinition(rsrc.name, rsrc.type(), props)
+
+        scheduler.TaskRunner(rsrc.update, after)()
+
+        self.assertEqual((rsrc.UPDATE, rsrc.COMPLETE), rsrc.state)
+        self.fc.volumes.delete_server_volume.assert_called_once_with(
+            'server-123', 'vol-123')
+        self.cinder_fc.restores.restore.assert_called_once_with(
+            'backup-123', 'vol-123')
+        self.fc.volumes.create_server_volume.assert_called_once_with(
+            server_id='server-123', volume_id='vol-123', device='/dev/vdb')
+
     def test_cinder_volume_retype(self):
         fv = vt_base.FakeVolume('available',
                                 size=1, name='my_vol',

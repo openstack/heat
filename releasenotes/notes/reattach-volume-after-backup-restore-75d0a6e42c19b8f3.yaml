@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    Fixes ``OS::Cinder::Volume`` updates that restore an attached volume from
+    a backup. Heat now runs the remaining reattachment step before marking
+    the update complete, so the volume is not left detached.
