@@ -482,6 +482,14 @@ class TestMistralWorkflow(common.HeatTestCase):
         self.assertEqual([], wf.FnGetAtt('executions'))
         self.assertEqual({'workflow': 'info'}, wf.FnGetAtt('show'))
 
+    def test_signal_url(self):
+        wf = self._create_resource('workflow')
+        self.patchobject(signal_responder.SignalResponder,
+                         '_get_heat_signal_url',
+                         return_value='http://heat:8004/v1/signal')
+        self.assertEqual('http://heat:8004/v1/signal',
+                         wf.FnGetAtt('signal_url'))
+
     def test_direct_workflow_validation_error(self):
         error_msg = ("Mistral resource validation error: "
                      "workflow.properties.tasks.second_task.requires: "

@@ -1,0 +1,6 @@
+---
+features:
+  - |
+    Added a ``signal_url`` attribute to ``OS::Mistral::Workflow``.
+    It returns a native heat API URL for triggering workflow
+    executions. Unlike ``alarm_url``, it requires authentication.
