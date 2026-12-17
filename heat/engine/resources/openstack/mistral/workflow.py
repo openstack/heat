@@ -12,6 +12,7 @@
 #    under the License.
 
 import copy
+import logging
 
 from oslo_serialization import jsonutils
 import yaml
@@ -25,6 +26,8 @@ from heat.engine import resource
 from heat.engine.resources import signal_responder
 from heat.engine import support
 from heat.engine import translation
+
+LOG = logging.getLogger(__name__)
 
 
 class Workflow(signal_responder.SignalResponder,
@@ -373,7 +376,7 @@ class Workflow(signal_responder.SignalResponder,
             type=attributes.Schema.MAP
         ),
         SIGNAL_URL: attributes.Schema(
-            _('A URL to trigger workflow executions using the native Heat '
+            _('A URL to trigger workflow executions using the native heat '
               'API. Requires authentication.'),
             support_status=support.SupportStatus(version='28.0.0'),
             type=attributes.Schema.STRING,
@@ -381,7 +384,11 @@ class Workflow(signal_responder.SignalResponder,
         ),
         ALARM_URL: attributes.Schema(
             _("A signed url to create executions for workflows specified in "
-              "Workflow resource."),
+              "Workflow resource. Use signal_url instead."),
+            support_status=support.SupportStatus(
+                status=support.DEPRECATED,
+                message=_('Use signal_url instead.'),
+                version='28.0.0'),
             type=attributes.Schema.STRING,
             cache_mode=attributes.Schema.CACHE_NONE
         ),
@@ -668,6 +675,8 @@ class Workflow(signal_responder.SignalResponder,
                     self.INPUT: self.properties.get(self.INPUT)}
 
         elif name == self.ALARM_URL and self.resource_id is not None:
+            LOG.warning('The alarm_url attribute is deprecated and will be '
+                        'removed in a future release. Use signal_url instead.')
             return str(self._get_ec2_signed_url(never_expire=True))
 
         elif name == self.SIGNAL_URL and self.resource_id is not None:

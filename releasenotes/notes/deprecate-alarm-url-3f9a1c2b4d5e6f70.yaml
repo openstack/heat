@@ -1,0 +1,9 @@
+---
+deprecations:
+  - |
+    The ``alarm_url`` attribute of ``OS::Heat::ScalingPolicy`` and
+    ``OS::Mistral::Workflow`` is deprecated and will be removed in a future
+    release. It uses a never-expiring ec2 signed URL, which keystone rejects
+    once timestamp-less ec2 requests are dropped. Use ``signal_url`` instead,
+    which requires authentication. For aodh alarm actions, prefix the URL
+    with ``trust+``.
