@@ -420,7 +420,7 @@ Usage
 
 .. code-block:: yaml
 
-  {'Fn::Not': [{'Fn::Equals': [{'Ref': env_type'}, 'prod']}]}
+  {'Fn::Not': [{'Fn::Equals': [{'Ref': 'env_type'}, 'prod']}]}
 
 
 Returns false if the param 'env_type' equals to 'prod',
@@ -443,8 +443,8 @@ Usage
 
 .. code-block:: yaml
 
-  {'Fn::And': [{'Fn::Equals': [{'Ref': env_type}, 'prod']},
-               {'Fn::Not': [{'Fn::Equals': [{'Ref': zone}, 'beijing']}]}]
+  {'Fn::And': [{'Fn::Equals': [{'Ref': 'env_type'}, 'prod']},
+               {'Fn::Not': [{'Fn::Equals': [{'Ref': 'zone'}, 'beijing']}]}]}
 
 Returns true if the param 'env_type' equals to 'prod' and the param 'zone' is
 not equal to 'beijing', otherwise returns false.
