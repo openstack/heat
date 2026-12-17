@@ -575,7 +575,8 @@ The table below describes all currently supported types with examples:
 +======================+===============================+==================+
 | string               | A literal string.             | "String param"   |
 +----------------------+-------------------------------+------------------+
-| number               | An integer or float.          | "2"; "0.2"       |
+| number               | An integer or float.          | 2; 0.2;          |
+|                      |                               | "2"; "0.2"       |
 +----------------------+-------------------------------+------------------+
 | comma_delimited_list | An array of literal strings   | ["one", "two"];  |
 |                      | that are separated by commas. | "one, two";      |
@@ -592,6 +593,8 @@ The table below describes all currently supported types with examples:
 |                      | "off", "n", "no", or "0" for  |                  |
 |                      | false value.                  |                  |
 +----------------------+-------------------------------+------------------+
+
+Number parameters also accept numeric strings.
 
 The following example shows a minimalistic definition of two parameters
 
