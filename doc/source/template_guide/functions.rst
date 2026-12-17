@@ -88,10 +88,24 @@ Usage
 
 .. code-block:: yaml
 
-  Mapping:
+  {"Fn::FindInMap": [map_name, top_level_key, second_level_key]}
+
+Example
+~~~~~~~
+
+Define the mapping in a CloudFormation-compatible template:
+
+.. code-block:: yaml
+
+  AWSTemplateFormatVersion: '2010-09-09'
+  Mappings:
     MyContacts:
-      jone: {phone: 337, email: a@b.com}
+      jane: {phone: 337, email: a@b.com}
       jim: {phone: 908, email: g@b.com}
+
+Use ``Fn::FindInMap`` to retrieve a value from the mapping:
+
+.. code-block:: yaml
 
   {"Fn::FindInMap": ["MyContacts", "jim", "phone" ] }
 
