@@ -80,9 +80,9 @@ class Workflow(signal_responder.SignalResponder,
     )
 
     ATTRIBUTES = (
-        WORKFLOW_DATA, ALARM_URL, EXECUTIONS
+        WORKFLOW_DATA, ALARM_URL, SIGNAL_URL, EXECUTIONS
     ) = (
-        'data', 'alarm_url', 'executions'
+        'data', 'alarm_url', 'signal_url', 'executions'
     )
 
     properties_schema = {
@@ -371,6 +371,13 @@ class Workflow(signal_responder.SignalResponder,
         WORKFLOW_DATA: attributes.Schema(
             _('A dictionary which contains name and input of the workflow.'),
             type=attributes.Schema.MAP
+        ),
+        SIGNAL_URL: attributes.Schema(
+            _('A URL to trigger workflow executions using the native Heat '
+              'API. Requires authentication.'),
+            support_status=support.SupportStatus(version='28.0.0'),
+            type=attributes.Schema.STRING,
+            cache_mode=attributes.Schema.CACHE_NONE
         ),
         ALARM_URL: attributes.Schema(
             _("A signed url to create executions for workflows specified in "
@@ -662,6 +669,9 @@ class Workflow(signal_responder.SignalResponder,
 
         elif name == self.ALARM_URL and self.resource_id is not None:
             return str(self._get_ec2_signed_url(never_expire=True))
+
+        elif name == self.SIGNAL_URL and self.resource_id is not None:
+            return str(self._get_heat_signal_url())
 
 
 def resource_mapping():
