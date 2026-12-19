@@ -97,7 +97,11 @@ class AutoScalingPolicy(signal_responder.SignalResponder):
 
     attributes_schema = {
         ALARM_URL: attributes.Schema(
-            _("A signed url to handle the alarm."),
+            _("A signed url to handle the alarm. Use signal_url instead."),
+            support_status=support.SupportStatus(
+                status=support.DEPRECATED,
+                message=_('Use signal_url instead.'),
+                version='28.0.0'),
             type=attributes.Schema.STRING,
             cache_mode=attributes.Schema.CACHE_NONE
         ),
@@ -186,6 +190,8 @@ class AutoScalingPolicy(signal_responder.SignalResponder):
         if self.resource_id is None:
             return
         if name == self.ALARM_URL:
+            LOG.warning('The alarm_url attribute is deprecated and will be '
+                        'removed in a future release. Use signal_url instead.')
             return str(self._get_ec2_signed_url(never_expire=True))
         elif name == self.SIGNAL_URL:
             return str(self._get_heat_signal_url())
