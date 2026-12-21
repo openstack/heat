@@ -14,6 +14,7 @@
 from unittest import mock
 
 from openstack import exceptions
+from oslo_config import cfg
 
 from heat.engine.clients.os import openstacksdk
 from heat.tests import common
@@ -30,6 +31,32 @@ class OpenStackSDKPluginTest(common.HeatTestCase):
     def test_create(self):
         client = self.plugin.client()
         self.assertIsNotNone(client.network.segments)
+
+    def test_get_service_interfaces(self):
+        cfg.CONF.set_override('endpoint_type', 'internal',
+                              group='clients')
+        cfg.CONF.set_override('endpoint_type', 'admin',
+                              group='clients_neutron')
+        interfaces = self.plugin._get_service_interfaces()
+        # per-client override from [clients_neutron] is honoured
+        self.assertEqual('admin', interfaces['network_interface'])
+        # other services fall back to the generic value
+        self.assertEqual('internal', interfaces['compute_interface'])
+        # service types containing '-' are normalised the same way as
+        # openstacksdk does when looking up '<service_type>_interface'
+        self.assertEqual('internal', interfaces['load_balancer_interface'])
+        self.assertNotIn('load-balancer_interface', interfaces)
+
+    @mock.patch('openstack.config.cloud_region.from_session')
+    @mock.patch('openstack.connection.Connection')
+    def test_create_passes_interfaces(self, mock_conn, mock_from_session):
+        cfg.CONF.set_override('endpoint_type', 'internal',
+                              group='clients_neutron')
+        self.plugin._create()
+        kwargs = mock_from_session.call_args.kwargs
+        self.assertEqual('internal', kwargs['network_interface'])
+        self.assertEqual('public', kwargs['compute_interface'])
+        self.assertEqual('public', kwargs['load_balancer_interface'])
 
     def test_is_not_found(self):
         self.assertFalse(self.plugin.is_not_found(
