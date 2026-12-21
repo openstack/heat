@@ -805,6 +805,56 @@ class NeutronRouterTest(common.HeatTestCase):
                          gateway_info.get('network_id'))
         self.assertFalse(gateway_info.get('enable_snat'))
 
+    def test_update_router_l3_agent_id_with_intersection(self):
+        t = template_format.parse(neutron_template)
+        t['resources']['router']['properties']['ha'] = True
+        t['resources']['router']['properties']['l3_agent_ids'] = [
+            'agent-a', 'agent-b']
+        stack = utils.parse_stack(t)
+        rsrc = stack['router']
+        rsrc.resource_id = 'router-id'
+        self.list_l3_hr_mock.return_value = {
+            'agents': [{'id': 'agent-a'}, {'id': 'agent-b'}]}
+        new_props = copy.deepcopy(rsrc.properties.data)
+        new_props['l3_agent_ids'] = ['agent-a', 'agent-c']
+        update_snippet = rsrc_defn.ResourceDefinition(
+            rsrc.name, rsrc.type(), new_props)
+
+        rsrc.handle_update(update_snippet, {}, {
+            'l3_agent_ids': ['agent-a', 'agent-c']})
+
+        self.remove_router_mock.assert_called_once_with(
+            'agent-b', 'router-id')
+        self.add_router_mock.assert_called_once_with(
+            'agent-c', {'router_id': 'router-id'})
+
+    def test_update_router_l3_agent_id_without_intersection(self):
+        t = template_format.parse(neutron_template)
+        t['resources']['router']['properties']['ha'] = True
+        t['resources']['router']['properties']['l3_agent_ids'] = [
+            'agent-a', 'agent-b']
+        stack = utils.parse_stack(t)
+        rsrc = stack['router']
+        rsrc.resource_id = 'router-id'
+        self.list_l3_hr_mock.return_value = {
+            'agents': [{'id': 'agent-a'}, {'id': 'agent-b'}]}
+        new_props = copy.deepcopy(rsrc.properties.data)
+        new_props['l3_agent_ids'] = ['agent-c', 'agent-d']
+        update_snippet = rsrc_defn.ResourceDefinition(
+            rsrc.name, rsrc.type(), new_props)
+
+        rsrc.handle_update(update_snippet, {}, {
+            'l3_agent_ids': ['agent-c', 'agent-d']})
+
+        self.remove_router_mock.assert_has_calls([
+            mock.call('agent-a', 'router-id'),
+            mock.call('agent-b', 'router-id')])
+        self.assertEqual(2, self.remove_router_mock.call_count)
+        self.add_router_mock.assert_has_calls([
+            mock.call('agent-c', {'router_id': 'router-id'}),
+            mock.call('agent-d', {'router_id': 'router-id'})])
+        self.assertEqual(2, self.add_router_mock.call_count)
+
     def _assert_mock_call_create_with_router_gw(self):
         self.create_mock.assert_called_with({
             "router": {

@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    Updating a router's L3 agent list now leaves agents that are still
+    requested in place. This avoids unnecessarily detaching and reattaching
+    an unchanged agent during a partial list update.

@@ -368,13 +368,17 @@ class Router(neutron.NeutronResource):
     def _replace_agent(self, l3_agent_ids=None):
         ret = self.client().list_l3_agent_hosting_routers(
             self.resource_id)
+        current_agent_ids = {agent['id'] for agent in ret['agents']}
+        requested_agent_ids = set(l3_agent_ids or [])
         for agent in ret['agents']:
-            self.client().remove_router_from_l3_agent(
-                agent['id'], self.resource_id)
+            if agent['id'] not in requested_agent_ids:
+                self.client().remove_router_from_l3_agent(
+                    agent['id'], self.resource_id)
         if l3_agent_ids:
             for l3_agent_id in l3_agent_ids:
-                self.client().add_router_to_l3_agent(
-                    l3_agent_id, {'router_id': self.resource_id})
+                if l3_agent_id not in current_agent_ids:
+                    self.client().add_router_to_l3_agent(
+                        l3_agent_id, {'router_id': self.resource_id})
 
     def parse_live_resource_data(self, resource_properties, resource_data):
         result = super(Router, self).parse_live_resource_data(
