@@ -1,0 +1,7 @@
+---
+upgrade:
+    - |
+      External resource plugins using the legacy Barbican client object, for
+      example ``client_plugin('barbican').client().secrets``,
+      ``containers``, or ``orders``, must migrate to the OpenStackSDK
+      connection and its ``key_manager`` proxy.

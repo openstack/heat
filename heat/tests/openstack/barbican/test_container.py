@@ -92,7 +92,7 @@ class TestContainer(common.HeatTestCase):
         self.client = mock_client.return_value
         mock_plugin = self.patcher_plugin.start()
         self.client_plugin = mock_plugin.return_value
-        # Containers reference secrets via the 'barbicansdk.secret' constraint.
+        # Containers reference secrets via the 'barbican.secret' constraint.
         validate = self.patchobject(barbican_sdk.SecretConstraint, 'validate')
         validate.return_value = True
 

@@ -31,7 +31,7 @@ class GenericContainer(resource.Resource):
 
     support_status = support.SupportStatus(version='6.0.0')
 
-    default_client_name = 'barbicansdk'
+    default_client_name = 'barbican'
 
     entity = 'containers'
 
@@ -74,7 +74,7 @@ class GenericContainer(resource.Resource):
                         _('Reference to the secret.'),
                         required=True,
                         constraints=[constraints.CustomConstraint(
-                            'barbicansdk.secret')],
+                            'barbican.secret')],
                     ),
                 }
             ),
@@ -190,22 +190,22 @@ class CertificateContainer(GenericContainer):
         CERTIFICATE_REF: properties.Schema(
             properties.Schema.STRING,
             _('Reference to certificate.'),
-            constraints=[constraints.CustomConstraint('barbicansdk.secret')],
+            constraints=[constraints.CustomConstraint('barbican.secret')],
         ),
         PRIVATE_KEY_REF: properties.Schema(
             properties.Schema.STRING,
             _('Reference to private key.'),
-            constraints=[constraints.CustomConstraint('barbicansdk.secret')],
+            constraints=[constraints.CustomConstraint('barbican.secret')],
         ),
         PRIVATE_KEY_PASSPHRASE_REF: properties.Schema(
             properties.Schema.STRING,
             _('Reference to private key passphrase.'),
-            constraints=[constraints.CustomConstraint('barbicansdk.secret')],
+            constraints=[constraints.CustomConstraint('barbican.secret')],
         ),
         INTERMEDIATES_REF: properties.Schema(
             properties.Schema.STRING,
             _('Reference to intermediates.'),
-            constraints=[constraints.CustomConstraint('barbicansdk.secret')],
+            constraints=[constraints.CustomConstraint('barbican.secret')],
         ),
     }
 
@@ -254,17 +254,17 @@ class RSAContainer(GenericContainer):
         PRIVATE_KEY_REF: properties.Schema(
             properties.Schema.STRING,
             _('Reference to private key.'),
-            constraints=[constraints.CustomConstraint('barbicansdk.secret')],
+            constraints=[constraints.CustomConstraint('barbican.secret')],
         ),
         PRIVATE_KEY_PASSPHRASE_REF: properties.Schema(
             properties.Schema.STRING,
             _('Reference to private key passphrase.'),
-            constraints=[constraints.CustomConstraint('barbicansdk.secret')],
+            constraints=[constraints.CustomConstraint('barbican.secret')],
         ),
         PUBLIC_KEY_REF: properties.Schema(
             properties.Schema.STRING,
             _('Reference to public key.'),
-            constraints=[constraints.CustomConstraint('barbicansdk.secret')],
+            constraints=[constraints.CustomConstraint('barbican.secret')],
         ),
     }
 

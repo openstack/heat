@@ -28,7 +28,7 @@ class BarbicanSDKPluginTest(common.HeatTestCase):
         self.barbican_client = mock.MagicMock()
         con = utils.dummy_context()
         c = con.clients
-        self.plugin = c.client_plugin('barbicansdk')
+        self.plugin = c.client_plugin('barbican')
         self.plugin.client = lambda: self.barbican_client
 
     def test_public_client_name_uses_sdk_plugin(self):
@@ -179,7 +179,7 @@ class SecretConstraintTest(common.HeatTestCase):
         self.ctx = utils.dummy_context()
         self.mock_get_secret_by_ref = mock.Mock()
         self.ctx.clients.client_plugin(
-            'barbicansdk').get_secret_by_ref = self.mock_get_secret_by_ref
+            'barbican').get_secret_by_ref = self.mock_get_secret_by_ref
         self.constraint = barbican_sdk.SecretConstraint()
 
     def test_validation(self):
@@ -199,7 +199,7 @@ class ContainerConstraintTest(common.HeatTestCase):
         self.ctx = utils.dummy_context()
         self.mock_get_container_by_ref = mock.Mock()
         self.ctx.clients.client_plugin(
-            'barbicansdk').get_container_by_ref = (
+            'barbican').get_container_by_ref = (
                 self.mock_get_container_by_ref)
         self.constraint = barbican_sdk.ContainerConstraint()
 
