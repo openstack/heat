@@ -14,6 +14,7 @@
 from heat.common import exception
 from heat.common.i18n import _
 from heat.engine import attributes
+from heat.engine.clients.os import barbican_sdk
 from heat.engine import constraints
 from heat.engine import properties
 from heat.engine import resource
@@ -31,7 +32,7 @@ class Order(resource.Resource):
 
     support_status = support.SupportStatus(version='2014.2')
 
-    default_client_name = 'barbican'
+    default_client_name = 'barbicansdk'
 
     entity = 'orders'
 
@@ -133,7 +134,7 @@ class Order(resource.Resource):
             _('The source of certificate request.'),
             support_status=support.SupportStatus(version='5.0.0'),
             constraints=[
-                constraints.CustomConstraint('barbican.container')
+                constraints.CustomConstraint('barbicansdk.container')
             ],
         ),
         CA_ID: properties.Schema(
@@ -202,8 +203,11 @@ class Order(resource.Resource):
     def handle_create(self):
         info = dict((k, v) for k, v in self.properties.items()
                     if v is not None)
-        order = self.client().orders.create(**info)
-        order_ref = order.submit()
+        # SDK expects order properties in a nested meta dict.
+        order_type = info.pop(self.TYPE)
+        order = self.client().key_manager.create_order(
+            type=order_type, meta=info)
+        order_ref = order.order_ref
         self.resource_id_set(order_ref)
         # NOTE(pshchelo): order_ref is HATEOAS reference, i.e a string
         # need not to be fixed re LP bug #1393268
@@ -241,11 +245,15 @@ class Order(resource.Resource):
             raise exception.StackValidationFailed(message=msg)
 
     def check_create_complete(self, order_href):
-        order = self.client().orders.get(order_href)
+        order = self.client().key_manager.get_order(
+            barbican_sdk.ref_to_id(order_href))
 
         if order.status == 'ERROR':
-            reason = order.error_reason
-            code = order.error_status_code
+            # Typed Order omits error details; read the raw body for the
+            # failure reason and code.
+            body = self.client_plugin().get_order_raw(order_href)
+            reason = body.get('error_reason')
+            code = body.get('error_status_code')
             msg = (_("Order '%(name)s' failed: %(code)s - %(reason)s")
                    % {'name': self.name, 'code': code, 'reason': reason})
             raise exception.Error(msg)
@@ -255,16 +263,46 @@ class Order(resource.Resource):
     def _resolve_attribute(self, name):
         if self.resource_id is None:
             return
-        client = self.client()
-        order = client.orders.get(self.resource_id)
+        order = self.client().key_manager.get_order(
+            barbican_sdk.ref_to_id(self.resource_id))
+
         if name in (
                 self.PUBLIC_KEY, self.PRIVATE_KEY, self.CERTIFICATE,
                 self.INTERMEDIATES):
-            container = client.containers.get(order.container_ref)
-            secret = getattr(container, name)
-            return secret.payload
+            # SDK omits container_ref and named secret accessors.
+            # Read the raw order, map refs, then fetch payloads by ID.
+            container_ref = self.client_plugin().get_order_raw(
+                self.resource_id).get('container_ref')
+            if not container_ref:
+                return None
+            container = self.client().key_manager.get_container(
+                barbican_sdk.ref_to_id(container_ref))
+            refs = {r['name']: r['secret_ref']
+                    for r in (container.secret_refs or [])}
+            secret_ref = refs.get(name)
+            if not secret_ref:
+                return None
+            return self.client().key_manager.get_secret(
+                barbican_sdk.ref_to_id(secret_ref)).payload
 
-        return getattr(order, name)
+        if name == self.CONTAINER_REF:
+            # SDK Order omits container_ref; read it from the raw body.
+            return self.client_plugin().get_order_raw(
+                self.resource_id).get('container_ref')
+
+        return getattr(order, name, None)
+
+    def _show_resource(self):
+        # Return raw fields omitted by the typed SDK Order resource.
+        return self.client_plugin().get_order_raw(self.resource_id)
+
+    def handle_delete(self):
+        # The SDK's default ignore_missing behavior makes deletion idempotent.
+        if self.resource_id is None:
+            return
+        self.client().key_manager.delete_order(
+            barbican_sdk.ref_to_id(self.resource_id))
+        return self.resource_id
 
 
 def resource_mapping():
