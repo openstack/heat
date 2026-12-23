@@ -143,11 +143,12 @@ class ThreadWithCallback(threading.Thread):
 class ThreadGroup(threadgroup.ThreadGroup):
     def add_thread(self, func, *args, **kwargs):
         """Start a new thread in the group."""
-        if len(self.threads) >= self.max_threads:
+        if len(self.threads) >= self.thread_pool_size:
             raise RuntimeError(
                 "Maximum number of threads reached")
         with self._lock:
             th = ThreadWithCallback(target=func, args=args, kwargs=kwargs)
+            th.link(self.thread_done)
             th.start()
             self.threads.append(th)
         return th

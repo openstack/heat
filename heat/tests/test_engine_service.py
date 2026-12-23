@@ -1617,3 +1617,25 @@ class StackServiceTest(common.HeatTestCase):
                                      cancel_with_rollback=True)
         self.eng.thread_group_mgr.start.assert_called_once_with(
             1, stk.rollback)
+
+
+class ThreadGroupTest(common.HeatTestCase):
+    def test_finished_threads_removed(self):
+        import time
+        tg = service.ThreadGroup()
+        for _ in range(3):
+            tg.add_thread(lambda: None)
+        time.sleep(0.5)
+        self.assertEqual([], tg.threads)
+
+    def test_max_threads_limit_not_hit_by_finished_threads(self):
+        import time
+        tg = service.ThreadGroup()
+        tg.thread_pool_size = 4
+        for _ in range(3):
+            tg.add_thread(lambda: None)
+        time.sleep(0.5)
+        for _ in range(4):
+            tg.add_thread(lambda: None)
+        time.sleep(0.5)
+        self.assertEqual([], tg.threads)
