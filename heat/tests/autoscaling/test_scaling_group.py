@@ -502,6 +502,23 @@ class TestGroupCrud(common.HeatTestCase):
         self.group.resize.assert_called_once_with(4)
         self.group._try_rolling_update.assert_called_once_with(props)
 
+    def test_handle_update_desired_zero(self):
+        self.group._try_rolling_update = mock.Mock(return_value=None)
+        self.group.resize = mock.Mock(return_value=None)
+        self.patchobject(grouputils, 'get_size', return_value=3)
+
+        props = {'DesiredCapacity': 0,
+                 'MinSize': 0,
+                 'MaxSize': 6}
+        defn = rsrc_defn.ResourceDefinition(
+            'nopayload',
+            'AWS::AutoScaling::AutoScalingGroup',
+            props)
+
+        self.group.handle_update(defn, None, props)
+
+        self.group.resize.assert_called_once_with(0)
+
     def test_handle_update_desired_nocap(self):
         self.group._try_rolling_update = mock.Mock(return_value=None)
         self.group.resize = mock.Mock(return_value=None)

@@ -259,7 +259,9 @@ class AutoScalingResourceGroup(cooldown.CooldownMixin,
         # Update will happen irrespective of whether auto-scaling
         # is in progress or not.
         capacity = grouputils.get_size(self)
-        desired_capacity = self.properties[self.DESIRED_CAPACITY] or capacity
+        desired_capacity = self.properties[self.DESIRED_CAPACITY]
+        if desired_capacity is None:
+            desired_capacity = capacity
         new_capacity = self._get_new_capacity(capacity, desired_capacity)
         self.resize(new_capacity)
 

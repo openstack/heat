@@ -1,0 +1,9 @@
+---
+fixes:
+  - |
+    Updating an ``OS::Heat::AutoScalingGroup`` with
+    ``desired_capacity: 0`` and ``min_size: 0`` now scales the group
+    down to zero. The same fix applies to ``AWS::AutoScaling::AutoScalingGroup``
+    when ``DesiredCapacity`` and ``MinSize`` are zero. Previously, Heat
+    treated zero as an unspecified desired capacity and retained the
+    existing resources.
