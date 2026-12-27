@@ -45,9 +45,8 @@ class TestSecret(common.HeatTestCase):
     def setUp(self):
         super(TestSecret, self).setUp()
 
-        self.patcher_client = mock.patch.object(secret.Secret, 'client')
-        mock_client = self.patcher_client.start()
-        self.barbican = mock_client.return_value
+        mock_client = self.patchobject(secret.Secret, 'client')
+        self.client = mock_client.return_value
 
         self.stack = utils.parse_stack(template_format.parse(stack_template))
         self.stack.validate()
@@ -55,13 +54,9 @@ class TestSecret(common.HeatTestCase):
         self.res_template = resource_defns['secret']
         self.res = self._create_resource('foo', self.res_template, self.stack)
 
-    def tearDown(self):
-        super(TestSecret, self).tearDown()
-        self.patcher_client.stop()
-
     def _create_resource(self, name, snippet, stack):
         res = secret.Secret(name, snippet, stack)
-        self.barbican.key_manager.create_secret.return_value = FakeSecret(
+        self.client.key_manager.create_secret.return_value = FakeSecret(
             name + '_id')
         scheduler.TaskRunner(res.create)()
         return res
@@ -69,21 +64,21 @@ class TestSecret(common.HeatTestCase):
     def test_create_secret(self):
         expected_state = (self.res.CREATE, self.res.COMPLETE)
         self.assertEqual(expected_state, self.res.state)
-        args = self.barbican.key_manager.create_secret.call_args[1]
+        args = self.client.key_manager.create_secret.call_args[1]
         self.assertEqual('foobar-secret', args['name'])
         self.assertEqual('opaque', args['secret_type'])
 
     def test_attributes(self):
         mock_secret = mock.Mock()
         mock_secret.status = 'test-status'
-        self.barbican.key_manager.get_secret.return_value = mock_secret
+        self.client.key_manager.get_secret.return_value = mock_secret
         mock_secret.payload = 'foo'
 
         self.assertEqual('test-status', self.res.FnGetAtt('status'))
         self.assertEqual('foo', self.res.FnGetAtt('decrypted_payload'))
 
     def test_attributes_handles_exceptions(self):
-        self.barbican.key_manager.get_secret.side_effect = (
+        self.client.key_manager.get_secret.side_effect = (
             exceptions.SDKException('boom'))
         self.assertRaises(exceptions.SDKException,
                           self.res.FnGetAtt, 'decrypted_payload')
@@ -94,7 +89,7 @@ class TestSecret(common.HeatTestCase):
     def test_handle_delete(self):
         self.res.resource_id = 'foo_id'
         self.res.handle_delete()
-        self.barbican.key_manager.delete_secret.assert_called_once_with(
+        self.client.key_manager.delete_secret.assert_called_once_with(
             'foo_id')
 
     def test_resolve_attribute_reduces_href_to_id(self):
@@ -102,18 +97,18 @@ class TestSecret(common.HeatTestCase):
         # with the bare UUID or the SDK returns an empty (all-None) resource.
         self.res.resource_id = (
             'http://192.0.2.1/key-manager/v1/secrets/abc-123')
-        self.barbican.key_manager.get_secret.return_value = mock.Mock(
+        self.client.key_manager.get_secret.return_value = mock.Mock(
             status='ACTIVE', payload='p')
         self.res.FnGetAtt('status')
-        self.barbican.key_manager.get_secret.assert_called_with('abc-123')
+        self.client.key_manager.get_secret.assert_called_with('abc-123')
 
     def test_show_resource_reduces_href_to_id(self):
         self.res.resource_id = (
             'http://192.0.2.1/key-manager/v1/secrets/abc-123')
-        self.barbican.key_manager.get_secret.return_value.to_dict.\
+        self.client.key_manager.get_secret.return_value.to_dict.\
             return_value = {}
         self.res._show_resource()
-        self.barbican.key_manager.get_secret.assert_called_with('abc-123')
+        self.client.key_manager.get_secret.assert_called_with('abc-123')
 
     def test_handle_delete_reduces_href_to_id(self):
         # A full href must be reduced before delete_secret(), otherwise the
@@ -121,7 +116,7 @@ class TestSecret(common.HeatTestCase):
         self.res.resource_id = (
             'http://192.0.2.1/key-manager/v1/secrets/abc-123')
         self.res.handle_delete()
-        self.barbican.key_manager.delete_secret.assert_called_once_with(
+        self.client.key_manager.delete_secret.assert_called_once_with(
             'abc-123')
 
     def test_create_secret_with_plain_text(self):
@@ -136,7 +131,7 @@ class TestSecret(common.HeatTestCase):
                                             props)
         res = self._create_resource(defn.name, defn, self.stack)
 
-        args = self.barbican.key_manager.create_secret.call_args[1]
+        args = self.client.key_manager.create_secret.call_args[1]
         self.assertEqual('foobar', args[res.PAYLOAD])
         self.assertEqual(content_type, args[res.PAYLOAD_CONTENT_TYPE])
 
@@ -152,7 +147,7 @@ class TestSecret(common.HeatTestCase):
                                             props)
         res = self._create_resource(defn.name, defn, self.stack)
 
-        args = self.barbican.key_manager.create_secret.call_args[1]
+        args = self.client.key_manager.create_secret.call_args[1]
         self.assertEqual('foobar', args[res.PAYLOAD])
         self.assertEqual(content_type, args[res.PAYLOAD_CONTENT_TYPE])
 

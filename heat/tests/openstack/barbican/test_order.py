@@ -55,29 +55,21 @@ class TestOrder(common.HeatTestCase):
         self.res_template = resource_defns['order']
         self.props = tmpl['resources']['order']['properties']
 
-        self.patcher_client = mock.patch.object(order.Order, 'client')
-        self.patcher_plugin = mock.patch.object(order.Order, 'client_plugin')
-        mock_client = self.patcher_client.start()
-        self.barbican = mock_client.return_value
-        mock_plugin = self.patcher_plugin.start()
-        self.barbican_plugin = mock_plugin.return_value
-        self.barbican_plugin.get_order_raw.side_effect = (
-            self._get_order_raw)
-
-    def tearDown(self):
-        super(TestOrder, self).tearDown()
-        self.patcher_client.stop()
-        self.patcher_plugin.stop()
+        mock_client = self.patchobject(order.Order, 'client')
+        self.client = mock_client.return_value
+        mock_plugin = self.patchobject(order.Order, 'client_plugin')
+        self.client_plugin = mock_plugin.return_value
+        self.client_plugin.get_order_raw.side_effect = self._get_order_raw
 
     def _get_order_raw(self, order_ref):
-        response = self.barbican.key_manager.get(order_ref)
+        response = self.client.key_manager.get(order_ref)
         exceptions.raise_from_response(response)
         return response.json()
 
     def _create_resource(self, name, snippet, stack):
         res = order.Order(name, snippet, stack)
         res.check_create_complete = mock.Mock(return_value=True)
-        self.barbican.key_manager.create_order.return_value = FakeOrder(name)
+        self.client.key_manager.create_order.return_value = FakeOrder(name)
         scheduler.TaskRunner(res.create)()
         return res
 
@@ -85,7 +77,7 @@ class TestOrder(common.HeatTestCase):
         res = self._create_resource('foo', self.res_template, self.stack)
         expected_state = (res.CREATE, res.COMPLETE)
         self.assertEqual(expected_state, res.state)
-        args = self.barbican.key_manager.create_order.call_args[1]
+        args = self.client.key_manager.create_order.call_args[1]
         # The SDK Order takes the order type plus a nested 'meta' dict; every
         # other property is packed into meta.
         self.assertEqual('key', args['type'])
@@ -175,14 +167,14 @@ class TestOrder(common.HeatTestCase):
         mock_order.secret_ref = 'test-secret-ref'
 
         res = self._create_resource('foo', self.res_template, self.stack)
-        self.barbican.key_manager.get_order.return_value = mock_order
+        self.client.key_manager.get_order.return_value = mock_order
 
         self.assertEqual('test-order-ref', res.FnGetAtt('order_ref'))
         self.assertEqual('test-secret-ref', res.FnGetAtt('secret_ref'))
 
     def test_attributes_handle_exceptions(self):
         res = self._create_resource('foo', self.res_template, self.stack)
-        self.barbican.key_manager.get_order.side_effect = (
+        self.client.key_manager.get_order.side_effect = (
             exceptions.SDKException('boom'))
         self.assertRaises(exceptions.SDKException, res.FnGetAtt, 'order_ref')
 
@@ -191,11 +183,11 @@ class TestOrder(common.HeatTestCase):
         # the raw order body; the container's secrets are then looked up by
         # name in secret_refs and fetched individually.
         res = self._create_resource('foo', self.res_template, self.stack)
-        self.barbican.key_manager.get_order.return_value = mock.Mock()
+        self.client.key_manager.get_order.return_value = mock.Mock()
         response = mock.Mock(status_code=200, headers={}, content=b'',
                              reason='OK', text='')
         response.json.return_value = {'container_ref': 'test-container-ref'}
-        self.barbican.key_manager.get.return_value = response
+        self.client.key_manager.get.return_value = response
 
         mock_container = mock.Mock()
         mock_container.secret_refs = [
@@ -203,18 +195,18 @@ class TestOrder(common.HeatTestCase):
             {'name': 'private_key', 'secret_ref': 'pkref'},
             {'name': 'certificate', 'secret_ref': 'certref'},
             {'name': 'intermediates', 'secret_ref': 'intref'}]
-        self.barbican.key_manager.get_container.return_value = mock_container
+        self.client.key_manager.get_container.return_value = mock_container
 
         payloads = {
             'pubref': mock.Mock(payload='public-key'),
             'pkref': mock.Mock(payload='private-key'),
             'certref': mock.Mock(payload='cert'),
             'intref': mock.Mock(payload='interm')}
-        self.barbican.key_manager.get_secret.side_effect = (
+        self.client.key_manager.get_secret.side_effect = (
             lambda ref: payloads[ref])
 
         self.assertEqual('public-key', res.FnGetAtt('public_key'))
-        self.barbican.key_manager.get_container.assert_called_with(
+        self.client.key_manager.get_container.assert_called_with(
             'test-container-ref')
         self.assertEqual('private-key', res.FnGetAtt('private_key'))
         self.assertEqual('cert', res.FnGetAtt('certificate'))
@@ -224,11 +216,11 @@ class TestOrder(common.HeatTestCase):
     def test_container_ref_attribute(self):
         # container_ref comes straight from the raw order body.
         res = self._create_resource('foo', self.res_template, self.stack)
-        self.barbican.key_manager.get_order.return_value = mock.Mock()
+        self.client.key_manager.get_order.return_value = mock.Mock()
         response = mock.Mock(status_code=200, headers={}, content=b'',
                              reason='OK', text='')
         response.json.return_value = {'container_ref': 'test-container-ref'}
-        self.barbican.key_manager.get.return_value = response
+        self.client.key_manager.get.return_value = response
         self.assertEqual('test-container-ref',
                          res.FnGetAtt('container_ref'))
         response.json.assert_called_once_with()
@@ -236,19 +228,19 @@ class TestOrder(common.HeatTestCase):
     def test_raw_response_raises_before_json(self):
         res = self._create_resource('foo', self.res_template, self.stack)
         res.resource_id = 'foo'
-        self.barbican.key_manager.get_order.return_value = mock.Mock()
+        self.client.key_manager.get_order.return_value = mock.Mock()
         response = mock.Mock(status_code=404, headers={}, content=b'',
                              reason='Not Found', text='Not Found')
         response.json.side_effect = AssertionError(
             'JSON must not be parsed after an HTTP error')
-        self.barbican.key_manager.get.return_value = response
+        self.client.key_manager.get.return_value = response
 
         self.assertRaises(exceptions.NotFoundException,
                           res._resolve_attribute, 'container_ref')
         response.json.assert_not_called()
 
     def test_create_order_sets_resource_id(self):
-        self.barbican.key_manager.create_order.return_value = FakeOrder('foo')
+        self.client.key_manager.create_order.return_value = FakeOrder('foo')
         res = self._create_resource('foo', self.res_template, self.stack)
 
         self.assertEqual('foo', res.resource_id)
@@ -260,29 +252,29 @@ class TestOrder(common.HeatTestCase):
                                             self.props)
         res = self._create_resource(defn.name, defn, self.stack)
 
-        meta = self.barbican.key_manager.create_order.call_args[1]['meta']
+        meta = self.client.key_manager.create_order.call_args[1]['meta']
         self.assertEqual(content_type, meta[res.PAYLOAD_CONTENT_TYPE])
 
     def test_check_create_complete(self):
         res = order.Order('foo', self.res_template, self.stack)
 
         mock_active = mock.Mock(status='ACTIVE')
-        self.barbican.key_manager.get_order.return_value = mock_active
+        self.client.key_manager.get_order.return_value = mock_active
         self.assertTrue(res.check_create_complete('foo'))
 
         mock_not_active = mock.Mock(status='PENDING')
-        self.barbican.key_manager.get_order.return_value = mock_not_active
+        self.client.key_manager.get_order.return_value = mock_not_active
         self.assertFalse(res.check_create_complete('foo'))
 
         # error_reason / error_status_code are not modelled on the SDK Order,
         # so the failure message is rebuilt from the raw order body.
-        self.barbican.key_manager.get_order.return_value = mock.Mock(
+        self.client.key_manager.get_order.return_value = mock.Mock(
             status='ERROR')
         response = mock.Mock(status_code=200, headers={}, content=b'',
                              reason='OK', text='')
         response.json.return_value = {
             'error_reason': 'foo', 'error_status_code': 500}
-        self.barbican.key_manager.get.return_value = response
+        self.client.key_manager.get.return_value = response
         exc = self.assertRaises(exception.Error,
                                 res.check_create_complete, 'foo')
         self.assertIn('foo', str(exc))
@@ -294,7 +286,7 @@ class TestOrder(common.HeatTestCase):
         response = mock.Mock(status_code=200, headers={}, content=b'',
                              reason='OK', text='')
         response.json.return_value = {'container_ref': 'test-container-ref'}
-        self.barbican.key_manager.get.return_value = response
+        self.client.key_manager.get.return_value = response
 
         self.assertEqual({'container_ref': 'test-container-ref'},
                          res._show_resource())
@@ -304,14 +296,14 @@ class TestOrder(common.HeatTestCase):
         res = self._create_resource('foo', self.res_template, self.stack)
         res.resource_id = 'oid'
         res.handle_delete()
-        self.barbican.key_manager.delete_order.assert_called_once_with(
+        self.client.key_manager.delete_order.assert_called_once_with(
             'oid')
 
     def test_handle_delete_reduces_href_to_id(self):
         res = self._create_resource('foo', self.res_template, self.stack)
         res.resource_id = 'http://192.0.2.1/key-manager/v1/orders/oid-789'
         res.handle_delete()
-        self.barbican.key_manager.delete_order.assert_called_once_with(
+        self.client.key_manager.delete_order.assert_called_once_with(
             'oid-789')
 
     def test_container_attributes_split_href_and_id(self):
@@ -324,20 +316,20 @@ class TestOrder(common.HeatTestCase):
         secret_href = 'http://192.0.2.1/key-manager/v1/secrets/sid-1'
         res = self._create_resource('foo', self.res_template, self.stack)
         res.resource_id = order_href
-        self.barbican.key_manager.get_order.return_value = mock.Mock()
+        self.client.key_manager.get_order.return_value = mock.Mock()
         response = mock.Mock(status_code=200, headers={}, content=b'',
                              reason='OK', text='')
         response.json.return_value = {'container_ref': container_href}
-        self.barbican.key_manager.get.return_value = response
-        self.barbican.key_manager.get_container.return_value = mock.Mock(
+        self.client.key_manager.get.return_value = response
+        self.client.key_manager.get_container.return_value = mock.Mock(
             secret_refs=[{'name': 'public_key', 'secret_ref': secret_href}])
-        self.barbican.key_manager.get_secret.return_value = mock.Mock(
+        self.client.key_manager.get_secret.return_value = mock.Mock(
             payload='public-key')
 
         self.assertEqual('public-key', res.FnGetAtt('public_key'))
         # typed calls -> bare ids
-        self.barbican.key_manager.get_order.assert_called_with('oid-789')
-        self.barbican.key_manager.get_container.assert_called_with('cid-1')
-        self.barbican.key_manager.get_secret.assert_called_with('sid-1')
+        self.client.key_manager.get_order.assert_called_with('oid-789')
+        self.client.key_manager.get_container.assert_called_with('cid-1')
+        self.client.key_manager.get_secret.assert_called_with('sid-1')
         # raw adapter call -> full href, unchanged
-        self.barbican.key_manager.get.assert_called_with(order_href)
+        self.client.key_manager.get.assert_called_with(order_href)

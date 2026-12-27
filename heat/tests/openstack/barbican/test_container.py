@@ -84,22 +84,14 @@ class TestContainer(common.HeatTestCase):
     def setUp(self):
         super(TestContainer, self).setUp()
 
-        self.patcher_client = mock.patch.object(
-            container.GenericContainer, 'client')
-        self.patcher_plugin = mock.patch.object(
-            container.GenericContainer, 'client_plugin')
-        mock_client = self.patcher_client.start()
+        mock_client = self.patchobject(container.GenericContainer, 'client')
         self.client = mock_client.return_value
-        mock_plugin = self.patcher_plugin.start()
+        mock_plugin = self.patchobject(
+            container.GenericContainer, 'client_plugin')
         self.client_plugin = mock_plugin.return_value
         # Containers reference secrets via the 'barbican.secret' constraint.
         validate = self.patchobject(barbican_sdk.SecretConstraint, 'validate')
         validate.return_value = True
-
-    def tearDown(self):
-        super(TestContainer, self).tearDown()
-        self.patcher_client.stop()
-        self.patcher_plugin.stop()
 
     def _create_resource(self, name, snippet=None, stack=None,
                          tmpl_name='OS::Barbican::GenericContainer'):
